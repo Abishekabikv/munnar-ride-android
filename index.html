@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#050507" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Munnar Ride Companion · Pro Telemetry</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#050507',
+            surface: '#101014',
+            accent: '#10B981',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #050507;
+      color: #F4F4F5;
+      font-family: 'Inter', sans-serif;
+      overscroll-behavior-y: none;
+      padding-bottom: calc(104px + env(safe-area-inset-bottom));
+      background-image:
+        radial-gradient(circle at 85% 0%, rgba(16, 185, 129, 0.09) 0%, transparent 45%),
+        radial-gradient(circle at 10% 30%, rgba(56, 189, 248, 0.06) 0%, transparent 45%);
+    }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+    .glass-card {
+      background: linear-gradient(165deg, rgba(28, 28, 34, 0.78) 0%, rgba(14, 14, 18, 0.88) 100%);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .glass-pill {
+      background: rgba(18, 18, 23, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .tactile-btn {
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .tactile-btn:active {
+      transform: scale(0.95);
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      70% { transform: scale(2.1); opacity: 0; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+    .live-dot::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background-color: #10B981;
+      animation: pulse-ring 1.8s infinite;
+    }
+    @keyframes toastIn {
+      from { transform: translateY(-20px) scale(0.95); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .toast-anim {
+      animation: toastIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-500/30">
+
+  <!-- Floating Toast Notification -->
+  <div id="toastContainer" class="fixed top-16 inset-x-4 z-[60] max-w-md mx-auto pointer-events-none flex flex-col items-center gap-2"></div>
+
+  <!-- Dynamic Island Top Telemetry Pill -->
+  <header class="sticky top-0 z-50 px-4 pt-3 pb-2 bg-gradient-to-b from-[#050507] via-[#050507]/95 to-transparent">
+    <div class="max-w-md mx-auto flex items-center justify-between glass-pill rounded-full px-4 py-2.5 shadow-2xl">
+      <div class="flex items-center gap-2.5">
+        <span id="gpsStatusDot" class="relative flex h-2.5 w-2.5">
+          <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-zinc-500"></span>
+        </span>
+        <span class="text-xs font-bold tracking-tight text-white">Munnar Ride</span>
+        <span class="text-[11px] text-zinc-600">•</span>
+        <span id="pillSpeed" class="text-xs font-mono font-extrabold text-emerald-400 tabular">0 km/h</span>
+      </div>
+
+      <div class="flex items-center gap-2.5 text-xs font-semibold text-zinc-300 tabular">
+        <span id="pillTemp">--°C</span>
+        <span class="text-zinc-700">|</span>
+        <button onclick="toggleWakeLock()" id="wakeLockPill" title="Keep Screen Awake"
+          class="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-white/5 text-zinc-400 hover:text-white transition">
+          <span>☀️</span>
+          <span id="wakeLockLabel">Awake Off</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-md mx-auto px-4 space-y-5 mt-1">
+
+    <!-- ==================== TAB 1: LIVE RIDER HUD ==================== -->
+    <section id="tab-hud" class="space-y-4">
+      <!-- Title & GPS Action -->
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] uppercase tracking-widest text-emerald-400 font-bold">Pro Telemetry Cockpit</span>
+          </div>
+          <h1 class="text-2xl font-black tracking-tight text-white">Live Rider HUD</h1>
+        </div>
+
+        <button id="gpsToggleBtn" onclick="toggleLiveGPS()"
+          class="tactile-btn flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-500 text-zinc-950 font-extrabold text-xs shadow-lg shadow-emerald-500/25">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v4m0 12v4M2 12h4m12 0h4m-10 0a2 2 0 100-4 2 2 0 000 4z"/>
+          </svg>
+          <span id="gpsBtnLabel">Start Live GPS</span>
+        </button>
+      </div>
+
+      <!-- Primary Speedometer & Live Rider Location Card -->
+      <div class="glass-card rounded-3xl p-5 relative overflow-hidden">
+        <div class="absolute -top-20 -right-20 w-52 h-52 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- Current Live Location Banner -->
+        <div class="flex items-start justify-between gap-3 pb-4 border-b border-white/10">
+          <div class="flex items-start gap-2.5 min-w-0">
+            <div class="mt-0.5 p-2 rounded-xl bg-emerald-500/15 text-emerald-400 shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Current Live Location</span>
+                <span id="gpsAccuracyBadge" class="hidden text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">±0m</span>
+              </div>
+              <p id="liveLocationName" class="text-sm font-extrabold text-white mt-0.5 leading-snug truncate">
+                Tap "Start Live GPS" for rider fix
+              </p>
+              <p id="liveCoordsText" class="text-[11px] font-mono text-zinc-400 mt-0.5 tabular">
+                Lat --.-----° · Lon --.-----°
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5 shrink-0">
+            <a id="openCurrentMapsBtn" href="https://maps.google.com" target="_blank"
+              class="tactile-btn px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white text-center">
+              Map ↗
+            </a>
+            <button onclick="shareLiveLocation()"
+              class="tactile-btn px-3 py-1 rounded-xl bg-emerald-500/15 text-[11px] font-bold text-emerald-400 text-center">
+              Share
+            </button>
+          </div>
+        </div>
+
+        <!-- Hero Speed + Altitude + Compass -->
+        <div class="grid grid-cols-12 items-center pt-5 pb-4">
+          <div class="col-span-7">
+            <div class="flex items-baseline gap-1.5">
+              <span id="hudSpeed" class="text-7xl font-black tracking-tighter text-white tabular leading-none">0</span>
+              <span class="text-sm font-bold text-zinc-400">km/h</span>
+            </div>
+            <p id="rideStateText" class="text-xs text-zinc-400 mt-2.5 font-medium">Standby · Ready for ignition</p>
+          </div>
+
+          <div class="col-span-5 space-y-3 border-l border-white/10 pl-4">
+            <div>
+              <p class="text-[10px] uppercase tracking-wider text-zinc-500 font-bold">Elevation</p>
+              <p class="text-lg font-extrabold text-white tabular"><span id="hudAltitude">--</span> <span class="text-xs font-normal text-zinc-400">m</span></p>
+            </div>
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-[10px] uppercase tracking-wider text-zinc-500 font-bold">Heading</p>
+                <p id="hudHeading" class="text-base font-extrabold text-emerald-400 tabular">--°</p>
+              </div>
+              <div class="w-9 h-9 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center">
+                <span id="compassArrow" class="text-emerald-400 text-sm transition-transform duration-300 inline-block">▲</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Trip Odometer + Max Speed + Avg Speed + Dist to Base -->
+        <div class="grid grid-cols-4 gap-2 py-3 border-t border-white/10 text-center">
+          <div class="bg-white/[0.03] rounded-2xl p-2">
+            <p class="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Trip Dist</p>
+            <p id="tripDistText" class="text-xs font-mono font-extrabold text-white mt-0.5 tabular">0.0 km</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-2xl p-2">
+            <p class="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Max Spd</p>
+            <p id="maxSpeedText" class="text-xs font-mono font-extrabold text-amber-400 mt-0.5 tabular">0 km/h</p>
+          </div>
+          <div class="bg-white/[0.03] rounded-2xl p-2">
+            <p class="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">To Base</p>
+            <p id="distToBaseText" class="text-xs font-mono font-extrabold text-sky-400 mt-0.5 tabular">-- km</p>
+          </div>
+          <button onclick="resetTripStats()" class="tactile-btn bg-white/[0.05] hover:bg-white/10 rounded-2xl p-2 flex flex-col items-center justify-center">
+            <p class="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Trip</p>
+            <p class="text-[11px] font-bold text-zinc-200 mt-0.5">↺ Reset</p>
+          </button>
+        </div>
+
+        <!-- Confirmed Destination / Base -->
+        <div class="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-[10px] uppercase tracking-wider text-zinc-400 font-bold">Ride Base · Destination</p>
+            <p class="text-sm font-extrabold text-white mt-0.5">Dewheaven Cottage, Devikulam</p>
+            <p class="text-[11px] text-zinc-500">Devikulam Circular Rd · Munnar · 685613</p>
+          </div>
+          <a href="https://www.google.com/maps/dir/?api=1&destination=Dewheaven+Cottage%2C+Devikulam%2C+Munnar" target="_blank"
+            class="tactile-btn shrink-0 px-3 py-2 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-extrabold">Navigate ↗</a>
+        </div>
+      </div>
+
+      <!-- Live Hyper-Local Weather Card (Synced to Rider GPS) -->
+      <div class="glass-card rounded-3xl p-5">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <span class="text-xl" id="weatherIcon">⛅</span>
+            <div>
+              <h2 class="text-sm font-extrabold text-white">Live Rider Micro-Weather</h2>
+              <p id="weatherLocationSub" class="text-[11px] text-zinc-400">Synced to current rider GPS</p>
+            </div>
+          </div>
+          <button onclick="refreshWeatherManual()" class="tactile-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-emerald-400">
+            ↻ Sync
+          </button>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2 text-center">
+          <div class="bg-white/[0.04] rounded-2xl p-2.5">
+            <p class="text-[10px] text-zinc-400 uppercase font-semibold">Temp</p>
+            <p id="wTemp" class="text-base font-extrabold text-white mt-0.5 tabular">--°C</p>
+          </div>
+          <div class="bg-white/[0.04] rounded-2xl p-2.5">
+            <p class="text-[10px] text-zinc-400 uppercase font-semibold">Feels</p>
+            <p id="wFeels" class="text-base font-extrabold text-amber-400 mt-0.5 tabular">--°C</p>
+          </div>
+          <div class="bg-white/[0.04] rounded-2xl p-2.5">
+            <p class="text-[10px] text-zinc-400 uppercase font-semibold">Wind</p>
+            <p id="wWind" class="text-base font-extrabold text-white mt-0.5 tabular">-- <span class="text-[10px] font-normal">km/h</span></p>
+          </div>
+          <div class="bg-white/[0.04] rounded-2xl p-2.5">
+            <p class="text-[10px] text-zinc-400 uppercase font-semibold">Humidity</p>
+            <p id="wHumidity" class="text-base font-extrabold text-sky-400 mt-0.5 tabular">--%</p>
+          </div>
+        </div>
+
+        <div class="mt-3 text-xs text-zinc-300 bg-white/[0.04] rounded-xl px-3 py-2 flex items-center justify-between">
+          <span>Ghat Visibility: <strong id="wVis" class="text-emerald-400">Waiting for GPS...</strong></span>
+          <span id="wUpdated" class="text-[10px] font-mono text-zinc-500">--:--</span>
+        </div>
+      </div>
+
+      <!-- Ride recorder: local GPS track + GPX export -->
+      <div class="glass-card rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-extrabold text-white">🎥 Ride Recorder</h2>
+            <p class="text-[11px] text-zinc-400">Record your GPS track on this device</p>
+          </div>
+          <span id="recordingBadge" class="text-[10px] font-mono px-2 py-1 rounded-full bg-zinc-800 text-zinc-400">Not recording</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="rounded-xl bg-white/[0.04] p-2"><p class="text-[9px] uppercase text-zinc-500 font-bold">Track points</p><p id="trackPointCount" class="text-sm font-extrabold text-white mt-1">0</p></div>
+          <div class="rounded-xl bg-white/[0.04] p-2"><p class="text-[9px] uppercase text-zinc-500 font-bold">Recorded km</p><p id="trackDistance" class="text-sm font-extrabold text-white mt-1">0.0</p></div>
+          <div class="rounded-xl bg-white/[0.04] p-2"><p class="text-[9px] uppercase text-zinc-500 font-bold">Duration</p><p id="trackDuration" class="text-sm font-extrabold text-white mt-1">00:00</p></div>
+        </div>
+        <div class="flex gap-2">
+          <button id="recordRideBtn" onclick="toggleRideRecording()" class="tactile-btn flex-1 py-2.5 rounded-xl bg-red-500 text-white text-xs font-extrabold">● Start Recording</button>
+          <button onclick="exportRideGPX()" class="tactile-btn flex-1 py-2.5 rounded-xl bg-white/10 text-zinc-100 text-xs font-bold">Export GPX ↗</button>
+        </div>
+        <p class="text-[10px] text-zinc-500 leading-relaxed">Requires GPS permission and an active GPS fix. Track points are stored locally in this browser; keep the page open while recording.</p>
+      </div>
+
+    </section>
+
+    <!-- ==================== TAB 2: ROUTES & LIVE CREW RADAR ==================== -->
+    <section id="tab-routes" class="hidden space-y-4">
+      <!-- Bike Route Explorer -->
+      <div class="glass-card rounded-3xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span id="routeBadgeMeta" class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">430 km · ~8h 30m</span>
+            <h2 class="text-lg font-black text-white">Bike Route Explorer</h2>
+          </div>
+          <span class="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-bold">Two-Wheeler</span>
+        </div>
+
+        <div class="grid grid-cols-4 gap-1.5 bg-zinc-900 p-1 rounded-2xl mb-4">
+          <button onclick="selectDay(1, this)" class="day-tab py-2 rounded-xl text-xs font-extrabold bg-white text-zinc-950">Day 1</button>
+          <button onclick="selectDay(2, this)" class="day-tab py-2 rounded-xl text-xs font-semibold text-zinc-400">Day 2</button>
+          <button onclick="selectDay(3, this)" class="day-tab py-2 rounded-xl text-xs font-semibold text-zinc-400">Day 3</button>
+          <button onclick="selectDay(4, this)" class="day-tab py-2 rounded-xl text-xs font-semibold text-zinc-400">Return</button>
+        </div>
+
+        <div id="dayRouteDetails" class="space-y-1.5 mb-3">
+          <p class="text-sm font-extrabold text-white">Day 1: Bengaluru → Udumalpet → Chinnar → Devikulam</p>
+          <p class="text-xs text-zinc-400 leading-relaxed">430 km · Hairpin ghat ascent via Marayoor sandalwood forest. Refuel 100% at Udumalpet.</p>
+        </div>
+
+        <!-- Route intelligence: stops, ride notes and planning actions -->
+        <div id="routeFeatureDetails" class="space-y-3 mb-4">
+          <div class="grid grid-cols-3 gap-2">
+            <div class="rounded-xl bg-white/[0.04] p-2.5"><p class="text-[9px] uppercase text-zinc-500 font-bold">Ride time</p><p class="text-xs font-extrabold text-white mt-1">8h 30m</p></div>
+            <div class="rounded-xl bg-white/[0.04] p-2.5"><p class="text-[9px] uppercase text-zinc-500 font-bold">Stops</p><p class="text-xs font-extrabold text-white mt-1">3 planned</p></div>
+            <div class="rounded-xl bg-white/[0.04] p-2.5"><p class="text-[9px] uppercase text-zinc-500 font-bold">Ride type</p><p class="text-xs font-extrabold text-white mt-1">Highway + ghat</p></div>
+          </div>
+          <div class="rounded-2xl bg-white/[0.035] border border-white/[0.07] p-3">
+            <p class="text-[10px] uppercase tracking-wider text-emerald-400 font-extrabold mb-2">Route checkpoints</p>
+            <div id="routeStopsList" class="space-y-2 text-xs"></div>
+          </div>
+          <div id="routeRideNote" class="rounded-xl bg-amber-500/10 border border-amber-500/15 px-3 py-2.5 text-[11px] leading-relaxed text-amber-200">
+            Ride note: Refuel before entering the ghat section and avoid rushing through blind bends.
+          </div>
+          <button onclick="copySelectedRoute()" class="tactile-btn w-full py-2.5 rounded-xl bg-white/[0.07] hover:bg-white/10 text-xs font-bold text-zinc-200">
+            Copy route plan for the crew
+          </button>
+        </div>
+
+        <a id="gmapsRouteLink" href="https://www.google.com/maps/dir/Bengaluru/Udumalpet/Marayoor/Devikulam" target="_blank"
+          class="tactile-btn w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-emerald-500 text-zinc-950 font-black text-sm shadow-lg shadow-emerald-500/20">
+          Start Bike Navigation in Google Maps ↗
+        </a>
+        <div class="grid grid-cols-2 gap-2 mt-2">
+          <button onclick="downloadTripPack()" class="tactile-btn py-2.5 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">⬇ Save Offline Trip Pack</button>
+          <button onclick="shareSelectedRoute()" class="tactile-btn py-2.5 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">↗ Share Day Route</button>
+        </div>
+        <p class="text-[10px] text-zinc-500 leading-relaxed">Trip pack saves route notes and checklists for offline reference. Google Maps navigation and live map tiles still need connectivity.</p>
+      </div>
+
+      <!-- Interactive Itinerary Check-Ins (Persisted) -->
+      <div class="glass-card rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-white">✅ Itinerary Check-Ins</h3>
+          <span id="itineraryCount" class="text-xs font-mono font-bold text-emerald-400">0/5 Done</span>
+        </div>
+        <div id="itineraryList" class="space-y-2 text-xs"></div>
+      </div>
+
+      <!-- Live Crew Radar (4 Riders - Working Firebase REST Sync) -->
+      <div class="glass-card rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-white">📡 Live Crew Radar (4 Riders)</h3>
+          <span id="crewSyncBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400">Offline</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <input id="riderNameInput" type="text" placeholder="Your Callsign (e.g. Rider 1)"
+            class="col-span-3 px-3.5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500" />
+          <input id="firebaseUrlInput" type="url" placeholder="https://your-db.firebaseio.com"
+            class="col-span-3 px-3.5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div class="flex gap-2">
+          <button onclick="saveCrewSync()" class="tactile-btn flex-1 py-2.5 rounded-xl bg-white text-zinc-950 font-extrabold text-xs">
+            Save & Broadcast Live
+          </button>
+          <button onclick="disconnectCrewSync()" class="tactile-btn px-3.5 py-2.5 rounded-xl bg-white/10 text-xs font-bold text-zinc-300">
+            Disconnect
+          </button>
+        </div>
+
+        <div id="crewRosterList" class="space-y-2 pt-1">
+          <p class="text-[11px] text-zinc-400">Connect your Firebase Realtime DB URL to broadcast live rider speed, altitude & map pins.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: FUEL & EXPENSE SPLITTER ==================== -->
+    <section id="tab-fuel" class="hidden space-y-4">
+      <div class="glass-card rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-black text-white">⛽ Bike Range & Tank Planner</h2>
+          <span id="tanksNeededBadge" class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 font-mono font-extrabold text-xs">~2.7 Tanks</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-zinc-900/90 p-3 rounded-2xl border border-white/5">
+            <label class="text-[10px] uppercase text-zinc-400 font-bold">Tank Range (km)</label>
+            <input id="tankRangeInput" type="number" value="320" oninput="recalcTanks()"
+              class="w-full bg-transparent text-lg font-extrabold text-white mt-1 focus:outline-none tabular" />
+          </div>
+          <div class="bg-zinc-900/90 p-3 rounded-2xl border border-white/5">
+            <label class="text-[10px] uppercase text-zinc-400 font-bold">Total Trip (km)</label>
+            <input id="totalDistInput" type="number" value="860" oninput="recalcTanks()"
+              class="w-full bg-transparent text-lg font-extrabold text-white mt-1 focus:outline-none tabular" />
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200 leading-relaxed">
+          💡 Refuel to 100% at <strong>Udumalpet</strong> before entering Chinnar / Marayoor ghats, and top up at <strong>Munnar Town</strong> before Day 2 Top Station loop.
+        </div>
+      </div>
+
+      <div class="glass-card rounded-3xl p-5 space-y-3">
+        <div>
+          <h2 class="text-sm font-extrabold text-white">🧮 Fuel Cost Estimator</h2>
+          <p class="text-[11px] text-zinc-400">Estimate fuel requirement for the full trip</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="rounded-xl bg-zinc-900/90 p-3 border border-white/5"><span class="text-[10px] uppercase text-zinc-400 font-bold">Mileage (km/L)</span><input id="fuelMileageInput" type="number" value="30" min="1" oninput="recalcFuelCost()" class="w-full bg-transparent text-lg font-extrabold text-white mt-1 focus:outline-none" /></label>
+          <label class="rounded-xl bg-zinc-900/90 p-3 border border-white/5"><span class="text-[10px] uppercase text-zinc-400 font-bold">Fuel price (₹/L)</span><input id="fuelPriceInput" type="number" value="105" min="1" oninput="recalcFuelCost()" class="w-full bg-transparent text-lg font-extrabold text-white mt-1 focus:outline-none" /></label>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="rounded-xl bg-white/[0.04] p-3"><p class="text-[9px] uppercase text-zinc-500 font-bold">Fuel required</p><p id="fuelLitresEstimate" class="text-lg font-black text-white mt-1">28.7 L</p></div>
+          <div class="rounded-xl bg-white/[0.04] p-3"><p class="text-[9px] uppercase text-zinc-500 font-bold">Estimated cost</p><p id="fuelCostEstimate" class="text-lg font-black text-emerald-400 mt-1">₹3,010</p></div>
+        </div>
+        <p class="text-[10px] text-zinc-500">Uses the total trip distance above. Actual mileage and fuel prices may vary.</p>
+      </div>
+
+      <!-- Crew Expense Splitter with Itemized Ledger & LocalStorage -->
+      <div class="glass-card rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-black text-white">💸 Crew Expense Splitter</h2>
+            <p class="text-xs text-zinc-400">Total Pool: <strong id="totalPoolText" class="text-white tabular">₹0</strong></p>
+            <label class="text-[10px] text-zinc-500">Split between <input id="expenseRiderCount" type="number" min="1" max="30" value="4" oninput="renderExpenses()" class="w-12 ml-1 px-1 py-0.5 rounded bg-zinc-900 border border-white/10 text-white text-center" /> riders</label>
+          </div>
+          <div class="text-right">
+            <p id="perRiderAmount" class="text-xl font-black text-emerald-400 tabular">₹0</p>
+            <p class="text-[10px] text-zinc-400">per rider</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-12 gap-2">
+          <input id="expenseDescInput" type="text" placeholder="Note (e.g. Fuel, Tea)"
+            class="col-span-5 px-3 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          <input id="expenseInput" type="number" placeholder="₹ Amount"
+            class="col-span-4 px-3 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-xs text-white focus:outline-none focus:border-emerald-500 tabular" />
+          <button onclick="addExpense()" class="col-span-3 tactile-btn py-2.5 rounded-xl bg-emerald-500 text-zinc-950 font-extrabold text-xs">
+            + Add
+          </button>
+        </div>
+
+        <div id="expenseLedgerList" class="space-y-1.5 max-h-40 overflow-y-auto text-xs"></div>
+
+        <div class="flex gap-2">
+          <button onclick="copySummary()" class="tactile-btn flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white">
+            📲 Copy WhatsApp Summary
+          </button>
+          <button onclick="clearExpenses()" class="tactile-btn px-3.5 py-2.5 rounded-xl bg-red-500/15 text-xs font-bold text-red-400">
+            Clear
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: GEAR & EMERGENCY SOS ==================== -->
+    <section id="tab-sos" class="hidden space-y-4">
+      <div class="glass-card rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-black text-white">🆘 Munnar & Kerala Emergency SOS</h2>
+          <div class="flex gap-1.5">
+            <button onclick="shareEmergencyAlert()" class="tactile-btn px-2.5 py-1 rounded-lg bg-red-500/20 text-red-300 text-[11px] font-bold">Share SOS</button>
+            <button onclick="copyEmergencyCoords()" class="tactile-btn px-2.5 py-1 rounded-lg bg-white/10 text-zinc-200 text-[11px] font-bold">Copy GPS</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <a href="tel:112" class="tactile-btn p-3.5 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center gap-2.5">
+            <span class="text-lg">🚨</span>
+            <div>
+              <p class="text-xs font-extrabold text-white">National SOS</p>
+              <p class="text-xs font-mono text-red-400 font-bold">112</p>
+            </div>
+          </a>
+          <a href="tel:108" class="tactile-btn p-3.5 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center gap-2.5">
+            <span class="text-lg">🚑</span>
+            <div>
+              <p class="text-xs font-extrabold text-white">Ambulance</p>
+              <p class="text-xs font-mono text-red-400 font-bold">108</p>
+            </div>
+          </a>
+          <a href="tel:04865230321" class="tactile-btn p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-2.5">
+            <span class="text-lg">👮</span>
+            <div>
+              <p class="text-xs font-extrabold text-white">Munnar Police</p>
+              <p class="text-[11px] text-zinc-400">04865-230321</p>
+            </div>
+          </a>
+          <a href="tel:04865230270" class="tactile-btn p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-2.5">
+            <span class="text-lg">🏥</span>
+            <div>
+              <p class="text-xs font-extrabold text-white">Tata General</p>
+              <p class="text-[11px] text-zinc-400">Munnar Hosp</p>
+            </div>
+          </a>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-black text-white">🧤 December Cold-Weather Gear</h2>
+          <span id="gearCount" class="text-xs font-mono text-emerald-400 font-extrabold">0/6</span>
+        </div>
+        <div id="gearList" class="space-y-2 text-xs"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Floating Apple-Style Bottom Tab Bar -->
+  <nav class="fixed bottom-4 inset-x-4 z-50 max-w-md mx-auto">
+    <div class="glass-card rounded-full p-1.5 grid grid-cols-4 gap-1 shadow-2xl border border-white/15">
+      <button onclick="switchTab('hud', this)" class="nav-btn active-nav flex flex-col items-center justify-center py-2 rounded-full bg-white text-zinc-950 font-extrabold transition-all">
+        <span class="text-sm">📡</span>
+        <span class="text-[10px] mt-0.5">Live HUD</span>
+      </button>
+      <button onclick="switchTab('routes', this)" class="nav-btn flex flex-col items-center justify-center py-2 rounded-full text-zinc-400 font-semibold transition-all">
+        <span class="text-sm">🗺</span>
+        <span class="text-[10px] mt-0.5">Routes</span>
+      </button>
+      <button onclick="switchTab('fuel', this)" class="nav-btn flex flex-col items-center justify-center py-2 rounded-full text-zinc-400 font-semibold transition-all">
+        <span class="text-sm">⛽</span>
+        <span class="text-[10px] mt-0.5">Fuel & Split</span>
+      </button>
+      <button onclick="switchTab('sos', this)" class="nav-btn flex flex-col items-center justify-center py-2 rounded-full text-zinc-400 font-semibold transition-all">
+        <span class="text-sm">🎒</span>
+        <span class="text-[10px] mt-0.5">Gear & SOS</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    // ==================== STATE & CONSTANTS ====================
+    const BASE_LAT = 10.0631; // Dewheaven Cottage, Devikulam approx coords
+    const BASE_LON = 77.1225;
+
+    let watchId = null;
+    let wakeLock = null;
+    let currentLat = null;
+    let currentLon = null;
+    let prevLat = null;
+    let prevLon = null;
+    let tripDistanceKm = 0;
+    let maxSpeedKmh = 0;
+    let lastGeocodeTime = 0;
+    let lastWeatherTime = 0;
+    let crewSyncInterval = null;
+    let isRecordingRide = false;
+    let rideTrack = JSON.parse(localStorage.getItem('munnar_ride_track') || '[]');
+    let recordingStartedAt = null;
+    let recordingTimer = null;
+
+    // Persistent State
+    let expenses = JSON.parse(localStorage.getItem('munnar_expenses') || '[]');
+    let checkedGear = JSON.parse(localStorage.getItem('munnar_gear') || '{}');
+    let checkedItinerary = JSON.parse(localStorage.getItem('munnar_itinerary') || '{}');
+
+    const gearItems = [
+      "Thermal base layers (Top & Bottom)",
+      "Waterproof winter riding gloves",
+      "Pinlock anti-fog visor insert",
+      "Balaclava / windproof neck gaiter",
+      "Rain liner / waterproof shell",
+      "Portable tire inflator & puncture kit"
+    ];
+
+    const itineraryItems = [
+      "Flag-off from Bengaluru & Udumalpet 100% refuel",
+      "Chinnar Wildlife Sanctuary & Marayoor ghat entry",
+      "Check-in at Dewheaven Cottage, Devikulam",
+      "Top Station & Mattupetty Dam misty loop",
+      "Kolukkumalai 4x4 sunrise & Gap Road ride"
+    ];
+
+    // ==================== TOAST SYSTEM ====================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const border = type === 'error' ? 'border-red-500/40 text-red-200' : 'border-emerald-500/40 text-white';
+      el.className = `toast-anim glass-pill px-4 py-2.5 rounded-2xl text-xs font-bold shadow-2xl border ${border}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    // ==================== HAVERSINE DISTANCE ====================
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // ==================== SCREEN WAKE LOCK ====================
+    async function toggleWakeLock() {
+      if (!('wakeLock' in navigator)) {
+        showToast('Screen Wake Lock not supported on this browser', 'error');
+        return;
+      }
+      try {
+        if (wakeLock !== null) {
+          await wakeLock.release();
+          wakeLock = null;
+          document.getElementById('wakeLockLabel').textContent = 'Awake Off';
+          document.getElementById('wakeLockPill').classList.remove('text-emerald-400', 'bg-emerald-500/15');
+          showToast('Screen auto-sleep restored');
+        } else {
+          wakeLock = await navigator.wakeLock.request('screen');
+          document.getElementById('wakeLockLabel').textContent = 'Awake On';
+          document.getElementById('wakeLockPill').classList.add('text-emerald-400', 'bg-emerald-500/15');
+          showToast('☀️ Screen locked awake for handlebar mount');
+          wakeLock.addEventListener('release', () => {
+            wakeLock = null;
+            document.getElementById('wakeLockLabel').textContent = 'Awake Off';
+          });
+        }
+      } catch (err) {
+        showToast('Could not enable Wake Lock', 'error');
+      }
+    }
+
+    // ==================== CHECKLISTS INITIALIZATION ====================
+    function renderChecklists() {
+      // Gear List
+      const gearContainer = document.getElementById('gearList');
+      gearContainer.innerHTML = '';
+      gearItems.forEach((item, idx) => {
+        const isChecked = !!checkedGear[idx];
+        const label = document.createElement('label');
+        label.className = 'flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] cursor-pointer active:scale-[0.99] transition';
+        label.innerHTML = `
+          <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleGear(${idx}, this.checked)" class="w-4 h-4 accent-emerald-500 rounded" />
+          <span class="${isChecked ? 'line-through text-zinc-500' : 'text-zinc-200'} font-medium">${item}</span>
+        `;
+        gearContainer.appendChild(label);
+      });
+      const gDone = Object.values(checkedGear).filter(Boolean).length;
+      document.getElementById('gearCount').textContent = `${gDone}/${gearItems.length}`;
+
+      // Itinerary List
+      const itinContainer = document.getElementById('itineraryList');
+      itinContainer.innerHTML = '';
+      itineraryItems.forEach((item, idx) => {
+        const isChecked = !!checkedItinerary[idx];
+        const label = document.createElement('label');
+        label.className = 'flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] cursor-pointer active:scale-[0.99] transition';
+        label.innerHTML = `
+          <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleItinerary(${idx}, this.checked)" class="w-4 h-4 accent-emerald-500 rounded" />
+          <span class="${isChecked ? 'line-through text-zinc-500' : 'text-zinc-200'} font-medium">${item}</span>
+        `;
+        itinContainer.appendChild(label);
+      });
+      const iDone = Object.values(checkedItinerary).filter(Boolean).length;
+      document.getElementById('itineraryCount').textContent = `${iDone}/${itineraryItems.length} Done`;
+    }
+
+    function toggleGear(idx, val) {
+      checkedGear[idx] = val;
+      localStorage.setItem('munnar_gear', JSON.stringify(checkedGear));
+      renderChecklists();
+    }
+
+    function toggleItinerary(idx, val) {
+      checkedItinerary[idx] = val;
+      localStorage.setItem('munnar_itinerary', JSON.stringify(checkedItinerary));
+      renderChecklists();
+    }
+
+    // ==================== TAB NAVIGATION ====================
+    function switchTab(tabName, btn) {
+      ['hud', 'routes', 'fuel', 'sos'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+      });
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.classList.remove('bg-white', 'text-zinc-950', 'font-extrabold');
+        b.classList.add('text-zinc-400', 'font-semibold');
+      });
+      btn.classList.remove('text-zinc-400', 'font-semibold');
+      btn.classList.add('bg-white', 'text-zinc-950', 'font-extrabold');
+    }
+
+    // ==================== COMPASS HELPER ====================
+    function getCardinal(deg) {
+      if (deg === null || isNaN(deg)) return '--°';
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const idx = Math.round(deg / 45) % 8;
+      return `${Math.round(deg)}° ${dirs[idx]}`;
+    }
+
+    // ==================== LIVE GPS TELEMETRY ====================
+    function toggleLiveGPS() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        document.getElementById('gpsBtnLabel').textContent = 'Start Live GPS';
+        document.getElementById('gpsStatusDot').innerHTML = '<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-zinc-500"></span>';
+        document.getElementById('rideStateText').textContent = 'GPS Paused';
+        showToast('Live GPS paused');
+        return;
+      }
+
+      if (!('geolocation' in navigator)) {
+        showToast('Geolocation not supported on this device', 'error');
+        return;
+      }
+
+      document.getElementById('gpsBtnLabel').textContent = 'Live Active';
+      document.getElementById('gpsStatusDot').innerHTML = '<span class="live-dot relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>';
+      document.getElementById('liveLocationName').textContent = 'Acquiring satellite fix...';
+      showToast('🛰 Acquiring live GPS satellites...');
+
+      watchId = navigator.geolocation.watchPosition(
+        onPositionUpdate,
+        (err) => {
+          document.getElementById('liveLocationName').textContent = `GPS Signal Blocked (${err.message})`;
+          showToast('Enable Location Permissions in browser', 'error');
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 1000,
+          timeout: 15000
+        }
+      );
+    }
+
+    async function onPositionUpdate(pos) {
+      const { latitude, longitude, speed, altitude, heading, accuracy } = pos.coords;
+
+      // Accumulate Trip Odometer (filter GPS jitter < 10m)
+      if (prevLat !== null && prevLon !== null && accuracy < 50) {
+        const delta = haversineKm(prevLat, prevLon, latitude, longitude);
+        if (delta > 0.01 && delta < 2) {
+          tripDistanceKm += delta;
+          document.getElementById('tripDistText').textContent = `${tripDistanceKm.toFixed(1)} km`;
+        }
+      }
+      prevLat = latitude;
+      prevLon = longitude;
+      currentLat = latitude;
+      currentLon = longitude;
+
+      if (isRecordingRide && accuracy <= 60) {
+        const last = rideTrack[rideTrack.length - 1];
+        if (!last || (Date.now() - last.time >= 4000 && haversineKm(last.lat, last.lon, latitude, longitude) >= 0.008)) {
+          rideTrack.push({ lat: latitude, lon: longitude, altitude: altitude, speed: speed, time: Date.now() });
+          if (rideTrack.length > 6000) rideTrack.shift();
+          localStorage.setItem('munnar_ride_track', JSON.stringify(rideTrack));
+          updateRideRecorderUI();
+        }
+      }
+
+      // Speed (m/s -> km/h)
+      const kmh = speed !== null && speed >= 0 ? Math.round(speed * 3.6) : 0;
+      if (kmh > maxSpeedKmh) {
+        maxSpeedKmh = kmh;
+        document.getElementById('maxSpeedText').textContent = `${maxSpeedKmh} km/h`;
+      }
+      document.getElementById('hudSpeed').textContent = kmh;
+      document.getElementById('pillSpeed').textContent = `${kmh} km/h`;
+      document.getElementById('rideStateText').textContent =
+        kmh > 5 ? 'In Motion · Telemetry Streaming' : 'Stationary · Satellite Lock Active';
+
+      // Distance to Dewheaven Cottage Base
+      const distToBase = haversineKm(latitude, longitude, BASE_LAT, BASE_LON);
+      document.getElementById('distToBaseText').textContent = `${distToBase.toFixed(1)} km`;
+
+      // Live elevation telemetry
+      if (altitude !== null) {
+        document.getElementById('hudAltitude').textContent = Math.round(altitude).toLocaleString();
+      }
+
+      // Heading & Rotating Compass Arrow
+      document.getElementById('hudHeading').textContent = getCardinal(heading);
+      if (heading !== null && !isNaN(heading)) {
+        document.getElementById('compassArrow').style.transform = `rotate(${heading}deg)`;
+      }
+
+      // Coordinates & Accuracy Badge
+      document.getElementById('liveCoordsText').textContent =
+        `Lat ${latitude.toFixed(5)}° · Lon ${longitude.toFixed(5)}°`;
+      const accBadge = document.getElementById('gpsAccuracyBadge');
+      accBadge.textContent = `±${Math.round(accuracy)}m`;
+      accBadge.classList.remove('hidden');
+
+      // Update Google Maps Pin Link
+      document.getElementById('openCurrentMapsBtn').href =
+        `https://maps.google.com/?q=${latitude},${longitude}`;
+
+      const now = Date.now();
+
+      // Reverse Geocode Rider's Live Location every 20 seconds
+      if (now - lastGeocodeTime > 20000) {
+        lastGeocodeTime = now;
+        fetchReverseGeocode(latitude, longitude);
+      }
+
+      // Fetch Live Weather for Rider's Current Coordinates every 5 minutes
+      if (now - lastWeatherTime > 300000) {
+        lastWeatherTime = now;
+        fetchLiveWeather(latitude, longitude);
+      }
+    }
+
+    // ==================== RIDE RECORDING & GPX EXPORT ====================
+    function toggleRideRecording() {
+      if (!isRecordingRide) {
+        if (!currentLat || !currentLon) { showToast('Start Live GPS and wait for a fix first', 'error'); return; }
+        isRecordingRide = true;
+        recordingStartedAt = Date.now();
+        const badge = document.getElementById('recordingBadge');
+        badge.textContent = 'Recording';
+        badge.className = 'text-[10px] font-mono px-2 py-1 rounded-full bg-red-500/20 text-red-300';
+        document.getElementById('recordRideBtn').textContent = '■ Stop & Save';
+        document.getElementById('recordRideBtn').className = 'tactile-btn flex-1 py-2.5 rounded-xl bg-white/10 text-white text-xs font-extrabold';
+        recordingTimer = setInterval(updateRideRecorderUI, 1000);
+        showToast('Ride recording started');
+      } else {
+        isRecordingRide = false;
+        clearInterval(recordingTimer); recordingTimer = null;
+        localStorage.setItem('munnar_ride_track', JSON.stringify(rideTrack));
+        document.getElementById('recordingBadge').textContent = 'Saved locally';
+        document.getElementById('recordingBadge').className = 'text-[10px] font-mono px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-400';
+        document.getElementById('recordRideBtn').textContent = '● Start New Recording';
+        document.getElementById('recordRideBtn').className = 'tactile-btn flex-1 py-2.5 rounded-xl bg-red-500 text-white text-xs font-extrabold';
+        showToast('Ride track saved on this device');
+      }
+      updateRideRecorderUI();
+    }
+
+    function updateRideRecorderUI() {
+      const count = rideTrack.length;
+      let km = 0;
+      for (let i = 1; i < count; i++) km += haversineKm(rideTrack[i-1].lat, rideTrack[i-1].lon, rideTrack[i].lat, rideTrack[i].lon);
+      document.getElementById('trackPointCount').textContent = count;
+      document.getElementById('trackDistance').textContent = km.toFixed(1);
+      const elapsed = isRecordingRide && recordingStartedAt ? Date.now() - recordingStartedAt : (count > 1 ? rideTrack[count-1].time - rideTrack[0].time : 0);
+      const mins = Math.floor(elapsed / 60000);
+      document.getElementById('trackDuration').textContent = `${String(Math.floor(mins/60)).padStart(2,'0')}:${String(mins%60).padStart(2,'0')}`;
+    }
+
+    function exportRideGPX() {
+      if (rideTrack.length < 2) { showToast('Record at least two GPS points before exporting', 'error'); return; }
+      const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&apos;'}[c]));
+      const points = rideTrack.map(p => `      <trkpt lat="${p.lat}" lon="${p.lon}">${p.altitude == null ? '' : `<ele>${p.altitude}</ele>`}<time>${new Date(p.time).toISOString()}</time></trkpt>`).join('\n');
+      const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Munnar Ride Companion" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc('Munnar Ride Track')}</name><trkseg>\n${points}\n    </trkseg></trk></gpx>`;
+      downloadTextFile(gpx, `munnar-ride-${new Date().toISOString().slice(0,10)}.gpx`, 'application/gpx+xml');
+      showToast('GPX track exported');
+    }
+
+    function downloadTextFile(content, filename, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    function resetTripStats() {
+      tripDistanceKm = 0;
+      maxSpeedKmh = 0;
+      document.getElementById('tripDistText').textContent = '0.0 km';
+      document.getElementById('maxSpeedText').textContent = '0 km/h';
+      showToast('Trip odometer & max speed reset');
+    }
+
+    function shareLiveLocation() {
+      if (!currentLat || !currentLon) {
+        showToast('Start Live GPS first to share pin', 'error');
+        return;
+      }
+      const place = document.getElementById('liveLocationName').textContent;
+      const spd = document.getElementById('hudSpeed').textContent;
+      const link = `https://maps.google.com/?q=${currentLat},${currentLon}`;
+      const text = `🏍 Live Rider Location: ${place}\nSpeed: ${spd} km/h\nPin: ${link}`;
+      if (navigator.share) {
+        navigator.share({ title: 'My Live Ride Pin', text, url: link }).catch(() => {});
+      } else {
+        navigator.clipboard.writeText(text);
+        showToast('Live GPS pin copied to clipboard!');
+      }
+    }
+
+    async function fetchReverseGeocode(lat, lon) {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`);
+        const data = await res.json();
+        const addr = data.address || {};
+        const place = addr.village || addr.town || addr.suburb || addr.city || addr.county || 'En Route';
+        const state = addr.state || '';
+        document.getElementById('liveLocationName').textContent = state ? `${place}, ${state}` : place;
+        document.getElementById('weatherLocationSub').textContent = `Live micro-weather at ${place}`;
+      } catch (e) {
+        document.getElementById('liveLocationName').textContent = `${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E`;
+      }
+    }
+
+    async function fetchLiveWeather(lat, lon) {
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,visibility&timezone=auto`;
+        const res = await fetch(url);
+        const data = await res.json();
+        const c = data.current;
+
+        const temp = Math.round(c.temperature_2m);
+        document.getElementById('wTemp').textContent = `${temp}°C`;
+        document.getElementById('pillTemp').textContent = `${temp}°C`;
+        document.getElementById('wFeels').textContent = `${Math.round(c.apparent_temperature)}°C`;
+        document.getElementById('wWind').innerHTML = `${Math.round(c.wind_speed_10m)} <span class="text-[10px] font-normal">km/h</span>`;
+        document.getElementById('wHumidity').textContent = `${c.relative_humidity_2m}%`;
+
+        const visKm = c.visibility ? (c.visibility / 1000).toFixed(1) : '10+';
+        const visEl = document.getElementById('wVis');
+        const windKmh = Number(c.wind_speed_10m) || 0;
+        if (parseFloat(visKm) < 2 || windKmh >= 35) {
+          const warnings = [];
+          if (parseFloat(visKm) < 2) warnings.push(`${visKm} km visibility`);
+          if (windKmh >= 35) warnings.push(`wind ${Math.round(windKmh)} km/h`);
+          visEl.textContent = `Caution · ${warnings.join(' · ')}`;
+          visEl.className = 'text-amber-400 font-bold';
+          document.getElementById('weatherIcon').textContent = '⚠️';
+        } else {
+          visEl.textContent = `${visKm} km visibility · conditions check`;
+          visEl.className = 'text-emerald-400 font-bold';
+          document.getElementById('weatherIcon').textContent = temp <= 12 ? '🌫️' : '⛅';
+        }
+
+        const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        document.getElementById('wUpdated').textContent = `Updated ${nowStr}`;
+      } catch (e) {
+        document.getElementById('wVis').textContent = 'Offline';
+      }
+    }
+
+    function refreshWeatherManual() {
+      if (currentLat && currentLon) {
+        fetchLiveWeather(currentLat, currentLon);
+        showToast('Weather synced to live coordinates');
+      } else {
+        toggleLiveGPS();
+      }
+    }
+
+    // ==================== ROUTE DAY SWITCHER ====================
+    const routePlans = {
+      1: {
+        meta: '430 km · ~8h 30m',
+        title: 'Day 1: Bengaluru → Udumalpet → Chinnar → Devikulam',
+        desc: 'Highway run followed by the scenic Marayoor–Devikulam ghat approach. Keep a relaxed pace for the final hill section.',
+        distance: '430 km', duration: '8h 30m', stops: '3 planned', type: 'Highway + ghat',
+        checkpoints: [
+          ['Bengaluru', 'Start early · Full tank · Check tyre pressure'],
+          ['Udumalpet', 'Fuel stop · Breakfast / hydration break'],
+          ['Chinnar – Marayoor', 'Wildlife corridor · Watch for animals and sharp bends'],
+          ['Dewheaven Cottage, Devikulam', 'Destination · Check in and rest']
+        ],
+        note: 'Ride note: Refuel to 100% at Udumalpet. Expect winding roads and limited overtaking opportunities after Chinnar.',
+        url: 'https://www.google.com/maps/dir/Bengaluru/Udumalpet/Chinnar/Marayoor/Devikulam'
+      },
+      2: {
+        meta: '85 km · ~3h 15m',
+        title: 'Day 2: Devikulam → Munnar → Mattupetty → Kundala → Top Station',
+        desc: 'A relaxed local loop covering lakes, viewpoints and tea-estate scenery. Allow extra time for photo stops and traffic near Munnar.',
+        distance: '85 km', duration: '3h 15m', stops: '4 planned', type: 'Scenic loop',
+        checkpoints: [
+          ['Dewheaven Cottage, Devikulam', 'Start point · Check weather and visibility'],
+          ['Munnar Town', 'Fuel / snacks · Traffic may be slower'],
+          ['Mattupetty Dam', 'Viewpoint stop · Follow parking instructions'],
+          ['Kundala Lake', 'Scenic break · Keep valuables secure'],
+          ['Top Station', 'Viewpoint · Return before late-evening mist']
+        ],
+        note: 'Ride note: Hill weather can change quickly. Keep a warm layer and rain protection accessible.',
+        url: 'https://www.google.com/maps/dir/Devikulam/Munnar/Mattupetty+Dam/Kundala+Lake/Top+Station,+Kerala'
+      },
+      3: {
+        meta: '75 km · ~2h 45m',
+        title: 'Day 3: Devikulam → Suryanelli → Gap Road → Devikulam',
+        desc: 'Ride the accessible road sections by bike. Kolukkumalai peak access is a separate local 4×4 jeep experience from Suryanelli.',
+        distance: '75 km', duration: '2h 45m', stops: '3 planned', type: 'Ghat + 4×4 option',
+        checkpoints: [
+          ['Dewheaven Cottage, Devikulam', 'Start early · Confirm local weather'],
+          ['Suryanelli', 'Kolukkumalai jeep pickup point · Confirm jeep booking locally'],
+          ['Gap Road viewpoint', 'Scenic stop · Be cautious on narrow sections'],
+          ['Devikulam', 'Return to base · Refuel if needed']
+        ],
+        note: 'Ride note: Do not attempt the steep Kolukkumalai estate track on a regular motorcycle. Use an authorised local 4×4 jeep for the peak visit.',
+        url: 'https://www.google.com/maps/dir/Devikulam/Suryanelli/Gap+Road+Munnar/Devikulam'
+      },
+      4: {
+        meta: '430 km · ~8h 15m',
+        title: 'Return: Devikulam → Marayoor → Udumalpet → Bengaluru',
+        desc: 'Retrace the hill route in daylight, then continue on the plains toward Bengaluru. Build in breaks rather than riding tired.',
+        distance: '430 km', duration: '8h 15m', stops: '3 planned', type: 'Ghat + highway',
+        checkpoints: [
+          ['Dewheaven Cottage, Devikulam', 'Depart after breakfast · Check brakes and tyres'],
+          ['Marayoor – Chinnar', 'Descend carefully · Watch for wildlife and loose gravel'],
+          ['Udumalpet', 'Fuel / meal stop · Recheck hydration'],
+          ['Bengaluru', 'Destination · Take a rest break if fatigued']
+        ],
+        note: 'Ride note: A 6:30 AM departure is a planning suggestion, not a live traffic estimate. Recheck weather and road conditions before leaving.',
+        url: 'https://www.google.com/maps/dir/Devikulam/Marayoor/Chinnar/Udumalpet/Bengaluru'
+      }
+    };
+
+    function renderRoutePlan(day) {
+      const plan = routePlans[day];
+      document.getElementById('routeBadgeMeta').textContent = plan.meta;
+      document.getElementById('dayRouteDetails').innerHTML = `
+        <p class="text-sm font-extrabold text-white">${plan.title}</p>
+        <p class="text-xs text-zinc-400 leading-relaxed">${plan.desc}</p>
+      `;
+      document.getElementById('routeFeatureDetails').innerHTML = `
+        <div class="grid grid-cols-3 gap-2">
+          <div class="rounded-xl bg-white/[0.04] p-2.5"><p class="text-[9px] uppercase text-zinc-500 font-bold">Distance</p><p class="text-xs font-extrabold text-white mt-1">${plan.distance}</p></div>
+          <div class="rounded-xl bg-white/[0.04] p-2.5"><p class="text-[9px] uppercase text-zinc-500 font-bold">Ride time</p><p class="text-xs font-extrabold text-white mt-1">${plan.duration}</p></div>
+          <div class="rounded-xl bg-white/[0.04] p-2.5"><p class="text-[9px] uppercase text-zinc-500 font-bold">Ride type</p><p class="text-xs font-extrabold text-white mt-1">${plan.type}</p></div>
+        </div>
+        <div class="rounded-2xl bg-white/[0.035] border border-white/[0.07] p-3">
+          <p class="text-[10px] uppercase tracking-wider text-emerald-400 font-extrabold mb-2">Route checkpoints · ${plan.stops}</p>
+          <div class="space-y-2 text-xs">
+            ${plan.checkpoints.map((stop, i) => `
+              <div class="flex gap-2.5 items-start">
+                <span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-[10px] font-black">${i + 1}</span>
+                <div class="min-w-0"><p class="font-bold text-zinc-100">${stop[0]}</p><p class="text-[11px] text-zinc-400 leading-relaxed">${stop[1]}</p></div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="rounded-xl bg-amber-500/10 border border-amber-500/15 px-3 py-2.5 text-[11px] leading-relaxed text-amber-200">${plan.note}</div>
+        <button onclick="copySelectedRoute()" class="tactile-btn w-full py-2.5 rounded-xl bg-white/[0.07] hover:bg-white/10 text-xs font-bold text-zinc-200">Copy route plan for the crew</button>
+      `;
+      document.getElementById('gmapsRouteLink').href = plan.url;
+      document.getElementById('gmapsRouteLink').textContent = 'Start Bike Navigation in Google Maps ↗';
+      window.selectedRouteDay = Number(day);
+    }
+
+    function selectDay(day, btn) {
+      document.querySelectorAll('.day-tab').forEach(b => {
+        b.classList.remove('bg-white', 'text-zinc-950', 'font-extrabold');
+        b.classList.add('text-zinc-400', 'font-semibold');
+      });
+      btn.classList.remove('text-zinc-400', 'font-semibold');
+      btn.classList.add('bg-white', 'text-zinc-950', 'font-extrabold');
+      renderRoutePlan(day);
+    }
+
+    function copySelectedRoute() {
+      const day = window.selectedRouteDay || 1;
+      const plan = routePlans[day];
+      const lines = plan.checkpoints.map((stop, i) => `${i + 1}. ${stop[0]} — ${stop[1]}`).join('\\n');
+      const summary = `🏍 MUNNAR RIDE · ${plan.title}\\n${plan.distance} · ${plan.duration}\\n\\n${lines}\\n\\n${plan.note}\\n\\nGoogle Maps: ${plan.url}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(summary).then(() => showToast('Route plan copied for the crew')).catch(() => showToast('Could not copy route plan', 'error'));
+      } else {
+        showToast('Clipboard is not available in this browser', 'error');
+      }
+    }
+
+    function downloadTripPack() {
+      const pack = {
+        title: 'Munnar Ride Companion · Offline Trip Pack',
+        createdAt: new Date().toISOString(),
+        base: { name: 'Dewheaven Cottage, Devikulam', lat: BASE_LAT, lon: BASE_LON },
+        routes: routePlans,
+        gearChecklist: gearItems, itinerary: itineraryItems,
+        checkedGear, checkedItinerary,
+        note: 'Saved route notes and checklists only. Live maps, weather, GPS and turn-by-turn navigation need connectivity.'
+      };
+      downloadTextFile(JSON.stringify(pack, null, 2), 'munnar-offline-trip-pack.json', 'application/json');
+      showToast('Offline trip pack downloaded');
+    }
+
+    function shareSelectedRoute() {
+      const plan = routePlans[window.selectedRouteDay || 1];
+      const text = `🏍 ${plan.title}\n${plan.distance} · ${plan.duration}\n${plan.checkpoints.map((s,i) => `${i+1}. ${s[0]} — ${s[1]}`).join('\n')}\n\n${plan.url}`;
+      if (navigator.share) navigator.share({ title: 'Munnar Ride Route', text }).catch(() => {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast('Route copied to clipboard'));
+      else showToast('Sharing is not supported in this browser', 'error');
+    }
+
+    // ==================== LIVE CREW RADAR (FIREBASE REST SYNC) ====================
+    function saveCrewSync() {
+      const dbUrl = document.getElementById('firebaseUrlInput').value.trim().replace(/\/$/, '');
+      const riderName = document.getElementById('riderNameInput').value.trim() || 'Rider 1';
+      if (!dbUrl || !dbUrl.startsWith('https://')) {
+        showToast('Enter a valid https:// Firebase DB URL', 'error');
+        return;
+      }
+      localStorage.setItem('munnar_fb_url', dbUrl);
+      localStorage.setItem('munnar_rider_name', riderName);
+
+      document.getElementById('crewSyncBadge').textContent = 'Live Sync';
+      document.getElementById('crewSyncBadge').className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold';
+      showToast(`📡 Broadcasting as ${riderName}`);
+
+      if (crewSyncInterval) clearInterval(crewSyncInterval);
+      syncCrewCycle();
+      crewSyncInterval = setInterval(syncCrewCycle, 8000);
+    }
+
+    function disconnectCrewSync() {
+      if (crewSyncInterval) clearInterval(crewSyncInterval);
+      crewSyncInterval = null;
+      document.getElementById('crewSyncBadge').textContent = 'Offline';
+      document.getElementById('crewSyncBadge').className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400';
+      showToast('Crew Radar disconnected');
+    }
+
+    async function syncCrewCycle() {
+      const dbUrl = localStorage.getItem('munnar_fb_url');
+      const riderName = localStorage.getItem('munnar_rider_name') || 'Rider 1';
+      if (!dbUrl) return;
+
+      const safeKey = riderName.replace(/[^a-zA-Z0-9_-]/g, '_');
+      try {
+        if (currentLat && currentLon) {
+          await fetch(`${dbUrl}/riders/${safeKey}.json`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              name: riderName,
+              lat: currentLat,
+              lon: currentLon,
+              speed: document.getElementById('hudSpeed').textContent,
+              place: document.getElementById('liveLocationName').textContent,
+              updatedAt: Date.now()
+            })
+          });
+        }
+        const res = await fetch(`${dbUrl}/riders.json`);
+        const riders = await res.json();
+        renderCrewRoster(riders);
+      } catch (e) {
+        document.getElementById('crewRosterList').innerHTML =
+          '<p class="text-[11px] text-red-400">Sync error — verify Firebase Realtime DB rules allow read/write.</p>';
+      }
+    }
+
+    function renderCrewRoster(riders) {
+      const container = document.getElementById('crewRosterList');
+      if (!riders) {
+        container.innerHTML = '<p class="text-[11px] text-zinc-400">Waiting for riders to broadcast...</p>';
+        return;
+      }
+      container.innerHTML = '';
+      Object.values(riders).forEach(r => {
+        const minsAgo = Math.max(0, Math.round((Date.now() - (r.updatedAt || Date.now())) / 60000));
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between p-2.5 rounded-2xl bg-white/[0.04] text-xs';
+        row.innerHTML = `
+          <div>
+            <p class="font-bold text-white">${r.name} <span class="text-emerald-400 font-mono ml-1">${r.speed || 0} km/h</span></p>
+            <p class="text-[11px] text-zinc-400">${r.place || 'En route'} · ${minsAgo}m ago</p>
+          </div>
+          <a href="https://maps.google.com/?q=${r.lat},${r.lon}" target="_blank"
+            class="px-2.5 py-1 rounded-xl bg-white/10 text-white font-bold text-[11px]">Pin ↗</a>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    // ==================== FUEL & EXPENSE SPLITTER ====================
+    function recalcTanks() {
+      const range = parseFloat(document.getElementById('tankRangeInput').value) || 320;
+      const dist = parseFloat(document.getElementById('totalDistInput').value) || 860;
+      const tanks = (dist / range).toFixed(1);
+      document.getElementById('tanksNeededBadge').textContent = `~${tanks} Tanks`;
+      recalcFuelCost();
+    }
+
+    function recalcFuelCost() {
+      const dist = parseFloat(document.getElementById('totalDistInput').value) || 860;
+      const mileage = Math.max(1, parseFloat(document.getElementById('fuelMileageInput').value) || 30);
+      const price = Math.max(0, parseFloat(document.getElementById('fuelPriceInput').value) || 0);
+      const litres = dist / mileage;
+      document.getElementById('fuelLitresEstimate').textContent = `${litres.toFixed(1)} L`;
+      document.getElementById('fuelCostEstimate').textContent = `₹${Math.round(litres * price).toLocaleString('en-IN')}`;
+    }
+
+    function renderExpenses() {
+      const list = document.getElementById('expenseLedgerList');
+      list.innerHTML = '';
+      let total = 0;
+
+      expenses.forEach((item, idx) => {
+        total += item.amount;
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04]';
+        row.innerHTML = `
+          <span class="text-zinc-300 font-medium">${item.desc}</span>
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-bold text-white tabular">₹${item.amount.toLocaleString()}</span>
+            <button onclick="removeExpense(${idx})" class="text-zinc-500 hover:text-red-400 text-xs px-1">✕</button>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+
+      document.getElementById('totalPoolText').textContent = `₹${total.toLocaleString()}`;
+      const riderCount = Math.max(1, Math.min(30, parseInt(document.getElementById('expenseRiderCount')?.value, 10) || 4));
+      document.getElementById('perRiderAmount').textContent = `₹${Math.round(total / riderCount).toLocaleString()}`;
+    }
+
+    function addExpense() {
+      const amtInput = document.getElementById('expenseInput');
+      const descInput = document.getElementById('expenseDescInput');
+      const val = parseFloat(amtInput.value);
+      if (!val || val <= 0) {
+        showToast('Enter a valid ₹ amount', 'error');
+        return;
+      }
+      const desc = descInput.value.trim() || `Ride Expense #${expenses.length + 1}`;
+      expenses.push({ desc, amount: val });
+      localStorage.setItem('munnar_expenses', JSON.stringify(expenses));
+      amtInput.value = '';
+      descInput.value = '';
+      renderExpenses();
+      showToast(`Added ₹${val} (${desc})`);
+    }
+
+    function removeExpense(idx) {
+      expenses.splice(idx, 1);
+      localStorage.setItem('munnar_expenses', JSON.stringify(expenses));
+      renderExpenses();
+    }
+
+    function clearExpenses() {
+      expenses = [];
+      localStorage.setItem('munnar_expenses', '[]');
+      renderExpenses();
+      showToast('Expense pool cleared');
+    }
+
+    function copySummary() {
+      const total = expenses.reduce((sum, e) => sum + e.amount, 0);
+      const riderCount = Math.max(1, Math.min(30, parseInt(document.getElementById('expenseRiderCount')?.value, 10) || 4));
+      const perRider = Math.round(total / riderCount);
+      const lines = expenses.map(e => `• ${e.desc}: ₹${e.amount}`).join('\n');
+      const text = `🏍 *Munnar Ride Expense Summary*\n${lines || '• No items yet'}\n\n*Total Pool:* ₹${total}\n*Per Rider (${riderCount}):* ₹${perRider}\n*Base:* Dewheaven Cottage, Devikulam`;
+      navigator.clipboard.writeText(text);
+      showToast('📲 WhatsApp Trip Summary copied!');
+    }
+
+    function shareEmergencyAlert() {
+      const coords = currentLat !== null && currentLon !== null
+        ? `https://maps.google.com/?q=${currentLat},${currentLon}`
+        : 'GPS unavailable — rider is in the Munnar / Devikulam area';
+      const message = `🆘 EMERGENCY: I need assistance.\nMy location: ${coords}\nCall 112 for emergency response. Please contact me.`;
+      if (navigator.share) navigator.share({ title: 'Emergency Ride Alert', text: message }).catch(() => {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(message).then(() => showToast('Emergency message copied'));
+      else showToast('Sharing unavailable on this browser', 'error');
+    }
+
+    function copyEmergencyCoords() {
+      const coords = currentLat !== null && currentLon !== null
+        ? `https://maps.google.com/?q=${currentLat},${currentLon} (${currentLat.toFixed(5)}, ${currentLon.toFixed(5)})`
+        : 'GPS not locked yet — Devikulam / Munnar Sector';
+      const msg = `🆘 EMERGENCY RIDE ALERT\nRider Location: ${coords}\nNearest Hospital: Tata General Hospital, Munnar (04865-230270)`;
+      navigator.clipboard.writeText(msg);
+      showToast('🆘 Emergency GPS message copied!');
+    }
+
+    // ==================== BOOT INITIALIZATION ====================
+    renderChecklists();
+    renderExpenses();
+    renderRoutePlan(1);
+    updateRideRecorderUI();
+    recalcTanks();
+    const savedFb = localStorage.getItem('munnar_fb_url');
+    const savedName = localStorage.getItem('munnar_rider_name');
+    if (savedFb) document.getElementById('firebaseUrlInput').value = savedFb;
+    if (savedName) document.getElementById('riderNameInput').value = savedName;
+  </script>
+</body>
+</html>
