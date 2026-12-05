@@ -1257,10 +1257,10 @@
   localStorage.setItem('munnar_rider_name', c.name);
 
   await crewDbRequest(
-    `groups/${encodeURIComponent(c.group)}/riders/${encodeURIComponent(c.uid)}`,
+   `groups/${encodeURIComponent(c.group)}/riders/${encodeURIComponent(authData.localId)}`,
     'PUT',
     {
-      uid: c.uid,
+      uid: authData.localId,
       name: c.name,
       role: memberRole,
       status: 'online',
