@@ -1226,28 +1226,61 @@
     }
 
     async function finishCrewLogin(c, authData) {
-      crewAuth = {
-        apiKey: c.apiKey, dbUrl: c.dbUrl, group: c.group, name: c.name, role: c.role,
-        uid: authData.localId, idToken: authData.idToken, refreshToken: authData.refreshToken,
-        expiresAt: Date.now() + (Number(authData.expiresIn || 3600) * 1000) - 60000
-      };
-      localStorage.setItem('munnar_crew_auth', JSON.stringify(crewAuth));
-      localStorage.setItem('munnar_fb_url', c.dbUrl);
-      localStorage.setItem('munnar_rider_name', c.name);
-      // A rider can join only the group whose invite code they know. Database rules restrict group reads to members.
-      await crewDbRequest(`groups/${encodeURIComponent(c.group)}/members/${encodeURIComponent(c.uid)}`, 'PUT', true);
-      await crewDbRequest(`groups/${encodeURIComponent(c.group)}/riders/${encodeURIComponent(c.uid)}`, 'PUT', {
-        uid: c.uid, name: c.name, role: c.role, status: 'online', updatedAt: Date.now(),
-        lat: currentLat, lon: currentLon, speed: Number(document.getElementById('hudSpeed').textContent) || 0
-      });
-      if (c.role === 'leader') await crewDbRequest(`groups/${encodeURIComponent(c.group)}/meta/leaderUid`, 'PUT', c.uid);
-      setCrewConnectedUI(true);
-      if (crewSyncInterval) clearInterval(crewSyncInterval);
-      await syncCrewCycle();
-      crewSyncInterval = setInterval(syncCrewCycle, 10000);
-      if (crewRefreshTimer) clearInterval(crewRefreshTimer);
-      crewRefreshTimer = setInterval(refreshCrewToken, 3000000);
-      refreshRiderAnalytics();
+  crewAuth = {
+    apiKey: c.apiKey,
+    dbUrl: c.dbUrl,
+    group: c.group,
+    name: c.name,
+    uid: authData.localId,
+    idToken: authData.idToken,
+    refreshToken: authData.refreshToken,
+    expiresAt: Date.now() + (Number(authData.expiresIn || 3600) * 1000) - 60000
+  };
+
+  // Read the role assigned by the Firebase administrator.
+  const memberRole = await crewDbRequest(
+    `groups/${encodeURIComponent(c.group)}/members/${encodeURIComponent(authData.localId)}`,
+    'GET'
+  );
+
+  if (memberRole !== 'leader' && memberRole !== 'crew') {
+    crewAuth = null;
+    localStorage.removeItem('munnar_crew_auth');
+    throw new Error('This account is not approved for this ride group. Contact the ride leader.');
+  }
+
+  // Never trust the role selected on the phone.
+  crewAuth.role = memberRole;
+
+  localStorage.setItem('munnar_crew_auth', JSON.stringify(crewAuth));
+  localStorage.setItem('munnar_fb_url', c.dbUrl);
+  localStorage.setItem('munnar_rider_name', c.name);
+
+  await crewDbRequest(
+    `groups/${encodeURIComponent(c.group)}/riders/${encodeURIComponent(c.uid)}`,
+    'PUT',
+    {
+      uid: c.uid,
+      name: c.name,
+      role: memberRole,
+      status: 'online',
+      updatedAt: Date.now(),
+      lat: currentLat,
+      lon: currentLon,
+      speed: Number(document.getElementById('hudSpeed').textContent) || 0
+    }
+  );
+
+  setCrewConnectedUI(true);
+
+  if (crewSyncInterval) clearInterval(crewSyncInterval);
+  await syncCrewCycle();
+  crewSyncInterval = setInterval(syncCrewCycle, 10000);
+
+  if (crewRefreshTimer) clearInterval(crewRefreshTimer);
+  crewRefreshTimer = setInterval(refreshCrewToken, 3000000);
+
+  refreshRiderAnalytics();
     }
 
     async function refreshCrewToken() {
