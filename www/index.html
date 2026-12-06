@@ -404,6 +404,23 @@
 
       <div class="glass-card rounded-3xl p-5 space-y-3">
         <div class="flex items-center justify-between"><h3 class="text-sm font-extrabold text-white">📡 Live crew radar</h3><span id="crewRiderCount" class="text-[10px] text-zinc-400">0 riders</span></div>
+
+        <div id="leaderRequestsCard" class="hidden glass-card rounded-3xl p-5 space-y-3">
+  <div class="flex items-center justify-between">
+    <h3 class="text-sm font-extrabold text-white">🛡 Leader Approval</h3>
+    <span id="pendingRequestCount" class="text-[10px] text-amber-300">0 pending</span>
+  </div>
+
+  <div id="leaderRequestsList" class="space-y-2">
+    <p class="text-[11px] text-zinc-400">No pending requests.</p>
+  </div>
+
+  <button onclick="loadLeaderRequests()"
+    class="tactile-btn w-full py-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-extrabold">
+    Refresh join requests
+  </button>
+        </div>
+        
         <div class="grid grid-cols-2 gap-2">
           <div class="rounded-xl bg-white/[0.04] p-3"><p class="text-[9px] uppercase text-zinc-500 font-bold">Leader separation</p><p id="leaderDistanceText" class="text-lg font-black text-emerald-400">-- km</p></div>
           <div class="rounded-xl bg-white/[0.04] p-3"><p class="text-[9px] uppercase text-zinc-500 font-bold">Crew leader</p><p id="crewLeaderText" class="text-sm font-extrabold text-white mt-1">Not set</p></div>
