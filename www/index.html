@@ -1323,6 +1323,16 @@ async function finishCrewLogin(c, authData) {
     // Use the administrator-assigned role.
     crewAuth.role = memberRole;
 
+    const leaderCard = document.getElementById('leaderRequestsCard');
+
+if (leaderCard) {
+  leaderCard.classList.toggle('hidden', memberRole !== 'leader');
+}
+
+if (memberRole === 'leader') {
+  await loadLeaderRequests();
+}
+
     // Register or update this rider's own profile.
     await crewDbRequest(
       `groups/${encodeURIComponent(c.group)}/riders/${encodeURIComponent(authData.localId)}`,
