@@ -1643,6 +1643,100 @@ async function crewDbRequest(path, method = 'GET', body = undefined) {
       }).join('');
     }
 
+      async function loadLeaderRequests() {
+  if (!crewAuth || crewAuth.role !== 'leader') {
+    showToast('Only the ride Leader can view requests.', 'error');
+    return;
+  }
+
+  try {
+    const requests = await crewDbRequest(
+      `joinRequests/${encodeURIComponent(crewAuth.group)}`,
+      'GET'
+    );
+
+    const list = document.getElementById('leaderRequestsList');
+    const count = document.getElementById('pendingRequestCount');
+
+    const pending = Object.entries(requests || {})
+      .filter(([uid, request]) =>
+        request && request.status === 'pending' && request.uid === uid
+      );
+
+    count.textContent = `${pending.length} pending`;
+
+    if (!pending.length) {
+      list.innerHTML = '<p class="text-[11px] text-zinc-400">No pending requests.</p>';
+      return;
+    }
+
+    list.innerHTML = pending.map(([uid, request]) => `
+      <div class="rounded-xl bg-white/[0.04] border border-white/10 p-3 space-y-2">
+        <p class="text-sm font-bold text-white">${escapeCrewText(request.name || 'Rider')}</p>
+        <p class="text-[11px] text-zinc-400">${escapeCrewText(request.email || '')}</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="approveCrewRequest('${uid}')"
+            class="py-2 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-extrabold">
+            Approve
+          </button>
+          <button onclick="rejectCrewRequest('${uid}')"
+            class="py-2 rounded-lg bg-red-500/15 text-red-300 text-xs font-extrabold">
+            Reject
+          </button>
+        </div>
+      </div>
+    `).join('');
+
+  } catch (error) {
+    showToast('Could not load requests: ' + error.message, 'error');
+  }
+}
+
+async function approveCrewRequest(uid) {
+  if (!crewAuth || crewAuth.role !== 'leader') {
+    showToast('Leader access required.', 'error');
+    return;
+  }
+
+  try {
+    const group = encodeURIComponent(crewAuth.group);
+
+    const updates = {};
+    updates[`groups/${group}/members/${uid}`] = 'crew';
+    updates[`joinRequests/${group}/${uid}/status`] = 'approved';
+    updates[`joinRequests/${group}/${uid}/approvedAt`] = Date.now();
+
+    await crewDbRequest('', 'PATCH', updates);
+
+    showToast('Rider approved successfully.');
+    await loadLeaderRequests();
+
+  } catch (error) {
+    showToast('Approval failed: ' + error.message, 'error');
+  }
+}
+
+async function rejectCrewRequest(uid) {
+  if (!crewAuth || crewAuth.role !== 'leader') {
+    showToast('Leader access required.', 'error');
+    return;
+  }
+
+  try {
+    await crewDbRequest(
+      `joinRequests/${encodeURIComponent(crewAuth.group)}/${encodeURIComponent(uid)}`,
+      'PATCH',
+      { status: 'rejected', rejectedAt: Date.now() }
+    );
+
+    showToast('Join request rejected.');
+    await loadLeaderRequests();
+
+  } catch (error) {
+    showToast('Rejection failed: ' + error.message, 'error');
+  }
+}
+    
     function shareCrewInvite() {
       if (!crewAuth) { showToast('Sign in to your crew first', 'error'); return; }
       const text = `Join my Munnar Ride Companion crew. Invite code: ${crewAuth.group}. Install the app, then sign in using the crew Firebase project details shared by the ride admin.`;
