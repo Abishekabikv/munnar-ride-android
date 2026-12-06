@@ -1225,7 +1225,8 @@
       return map[code] || code.replaceAll('_', ' ');
     }
 
-    async function finishCrewLogin(c, authData) {
+    
+async function finishCrewLogin(c, authData) {
   crewAuth = {
     apiKey: c.apiKey,
     dbUrl: c.dbUrl,
@@ -1245,16 +1246,17 @@
       'GET'
     );
 
+    // Allow only approved members.
     if (memberRole !== 'leader' && memberRole !== 'crew') {
       throw new Error(
         'This account is not approved for this ride group. Contact the ride leader.'
       );
     }
 
-    // Never trust the role selected on the phone.
+    // Use the administrator-assigned role.
     crewAuth.role = memberRole;
 
-    // Register/update this rider's own profile.
+    // Register or update this rider's own profile.
     await crewDbRequest(
       `groups/${encodeURIComponent(c.group)}/riders/${encodeURIComponent(authData.localId)}`,
       'PUT',
@@ -1266,34 +1268,59 @@
         updatedAt: Date.now(),
         lat: currentLat,
         lon: currentLon,
-        speed: Number(document.getElementById('hudSpeed').textContent) || 0
+        speed: Number(
+          document.getElementById('hudSpeed').textContent
+        ) || 0
       }
     );
 
-    localStorage.setItem('munnar_crew_auth', JSON.stringify(crewAuth));
+    // Save login details locally.
+    localStorage.setItem(
+      'munnar_crew_auth',
+      JSON.stringify(crewAuth)
+    );
+
     localStorage.setItem('munnar_fb_url', c.dbUrl);
     localStorage.setItem('munnar_rider_name', c.name);
 
+    // Update connected UI.
     setCrewConnectedUI(true);
 
-    if (crewSyncInterval) clearInterval(crewSyncInterval);
+    // Start crew synchronization.
+    if (crewSyncInterval) {
+      clearInterval(crewSyncInterval);
+    }
 
     await syncCrewCycle();
-    crewSyncInterval = setInterval(syncCrewCycle, 10000);
 
-    if (crewRefreshTimer) clearInterval(crewRefreshTimer);
+    crewSyncInterval = setInterval(
+      syncCrewCycle,
+      10000
+    );
 
-    crewRefreshTimer = setInterval(refreshCrewToken, 3000000);
+    // Start token refresh timer.
+    if (crewRefreshTimer) {
+      clearInterval(crewRefreshTimer);
+    }
+
+    crewRefreshTimer = setInterval(
+      refreshCrewToken,
+      3000000
+    );
 
     refreshRiderAnalytics();
 
   } catch (error) {
     crewAuth = null;
+
     localStorage.removeItem('munnar_crew_auth');
+
     setCrewConnectedUI(false);
+
     throw error;
   }
 }
+
 
     async function refreshCrewToken() {
       if (!crewAuth?.refreshToken) return;
