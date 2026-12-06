@@ -1234,54 +1234,66 @@
     uid: authData.localId,
     idToken: authData.idToken,
     refreshToken: authData.refreshToken,
-    expiresAt: Date.now() + (Number(authData.expiresIn || 3600) * 1000) - 60000
+    expiresAt: Date.now() +
+      (Number(authData.expiresIn || 3600) * 1000) - 60000
   };
 
-  // Read the role assigned by the Firebase administrator.
-  const memberRole = await crewDbRequest(
-    `groups/${encodeURIComponent(c.group)}/members/${encodeURIComponent(authData.localId)}`,
-    'GET'
-  );
+  try {
+    // Read the role assigned by the administrator.
+    const memberRole = await crewDbRequest(
+      `groups/${encodeURIComponent(c.group)}/members/${encodeURIComponent(authData.localId)}`,
+      'GET'
+    );
 
-  if (memberRole !== 'leader' && memberRole !== 'crew') {
+    if (memberRole !== 'leader' && memberRole !== 'crew') {
+      throw new Error(
+        'This account is not approved for this ride group. Contact the ride leader.'
+      );
+    }
+
+    // Never trust the role selected on the phone.
+    crewAuth.role = memberRole;
+
+    // Register/update this rider's own profile.
+    await crewDbRequest(
+      `groups/${encodeURIComponent(c.group)}/riders/${encodeURIComponent(authData.localId)}`,
+      'PUT',
+      {
+        uid: authData.localId,
+        name: c.name,
+        role: memberRole,
+        status: 'online',
+        updatedAt: Date.now(),
+        lat: currentLat,
+        lon: currentLon,
+        speed: Number(document.getElementById('hudSpeed').textContent) || 0
+      }
+    );
+
+    localStorage.setItem('munnar_crew_auth', JSON.stringify(crewAuth));
+    localStorage.setItem('munnar_fb_url', c.dbUrl);
+    localStorage.setItem('munnar_rider_name', c.name);
+
+    setCrewConnectedUI(true);
+
+    if (crewSyncInterval) clearInterval(crewSyncInterval);
+
+    await syncCrewCycle();
+    crewSyncInterval = setInterval(syncCrewCycle, 10000);
+
+    if (crewRefreshTimer) clearInterval(crewRefreshTimer);
+
+    crewRefreshTimer = setInterval(refreshCrewToken, 3000000);
+
+    refreshRiderAnalytics();
+
+  } catch (error) {
     crewAuth = null;
     localStorage.removeItem('munnar_crew_auth');
-    throw new Error('This account is not approved for this ride group. Contact the ride leader.');
+    setCrewConnectedUI(false);
+    throw error;
   }
-
-  // Never trust the role selected on the phone.
-  crewAuth.role = memberRole;
-
-  localStorage.setItem('munnar_crew_auth', JSON.stringify(crewAuth));
-  localStorage.setItem('munnar_fb_url', c.dbUrl);
-  localStorage.setItem('munnar_rider_name', c.name);
-
-  await crewDbRequest(
-   `groups/${encodeURIComponent(c.group)}/riders/${encodeURIComponent(authData.localId)}`,
-    'PUT',
-    {
-      uid: authData.localId,
-      name: c.name,
-      role: memberRole,
-      status: 'online',
-      updatedAt: Date.now(),
-      lat: currentLat,
-      lon: currentLon,
-      speed: Number(document.getElementById('hudSpeed').textContent) || 0
-    }
-  );
-
-  setCrewConnectedUI(true);
-
-  if (crewSyncInterval) clearInterval(crewSyncInterval);
-  await syncCrewCycle();
-  crewSyncInterval = setInterval(syncCrewCycle, 10000);
-
-  if (crewRefreshTimer) clearInterval(crewRefreshTimer);
-  crewRefreshTimer = setInterval(refreshCrewToken, 3000000);
-
-  refreshRiderAnalytics();
-    }
+}
 
     async function refreshCrewToken() {
       if (!crewAuth?.refreshToken) return;
