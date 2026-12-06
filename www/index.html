@@ -928,8 +928,7 @@
         kmh > 5 ? 'In Motion · Telemetry Streaming' : 'Stationary · Satellite Lock Active';
 
       // Distance to Dewheaven Cottage Base
-      const distToBase = haversineKm(latitude, longitude, BASE_LAT, BASE_LON);
-      document.getElementById('distToBaseText').textContent = `${distToBase.toFixed(1)} km`;
+      updateRoadDistanceToBase(latitude, longitude);
 
       // Live elevation telemetry
       if (altitude !== null) {
