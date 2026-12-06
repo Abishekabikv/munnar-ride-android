@@ -1342,16 +1342,57 @@ async function finishCrewLogin(c, authData) {
       if (!crewAuth?.idToken) throw new Error('Crew sign-in expired. Sign in again.');
     }
 
-    async function crewDbRequest(path, method = 'GET', body = undefined) {
-      await ensureCrewToken();
-      const url = `${crewAuth.dbUrl}/${path}.json?auth=${encodeURIComponent(crewAuth.idToken)}`;
-      const options = { method, headers: {} };
-      if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
-      const response = await fetch(url, options);
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error || `Database request failed (${response.status})`);
-      return data;
+    
+async function crewDbRequest(path, method = 'GET', body = undefined) {
+  try {
+    await ensureCrewToken();
+
+    if (!crewAuth || !crewAuth.idToken) {
+      throw new Error('Firebase authentication token is missing.');
     }
+
+    const url =
+      `${crewAuth.dbUrl}/${path}.json?auth=${encodeURIComponent(crewAuth.idToken)}`;
+
+    const options = {
+      method,
+      headers: {}
+    };
+
+    if (body !== undefined) {
+      options.headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(body);
+    }
+
+    const response = await fetch(url, options);
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      const firebaseError =
+        typeof data?.error === 'string'
+          ? data.error
+          : JSON.stringify(data?.error || data || 'Unknown error');
+
+      throw new Error(
+        `Firebase ${method} failed at /${path}. ` +
+        `HTTP ${response.status}: ${firebaseError}`
+      );
+    }
+
+    return data;
+
+  } catch (error) {
+    console.error('Crew database request error:', {
+      path,
+      method,
+      message: error.message
+    });
+
+    throw error;
+  }
+}
+    
 
     function setCrewConnectedUI(connected) {
       const badge = document.getElementById('crewSyncBadge');
