@@ -1307,64 +1307,6 @@ async function finishCrewLogin(c, authData) {
   };
 
   try {
-    // Read the role assigned by the administrator.
-    const memberRole = await crewDbRequest(
-      `groups/${encodeURIComponent(c.group)}/members/${encodeURIComponent(authData.localId)}`,
-      'GET'
-    );
-
-    // Allow only approved members.
-    if (memberRole !== 'leader' && memberRole !== 'crew') {
-      throw new Error(
-        'This account is not approved for this ride group. Contact the ride leader.'
-      );
-    }
-
-    // Use the administrator-assigned role.
-    crewAuth.role = memberRole;
-
-    const leaderCard = document.getElementById('leaderRequestsCard');
-
-if (leaderCard) {
-  leaderCard.classList.toggle('hidden', memberRole !== 'leader');
-}
-
-if (memberRole === 'leader') {
-  await loadLeaderRequests();
-}
-
-    // Register or update this rider's own profile.
-    await crewDbRequest(
-      `groups/${encodeURIComponent(c.group)}/riders/${encodeURIComponent(authData.localId)}`,
-      'PUT',
-      {
-        uid: authData.localId,
-        name: c.name,
-        role: memberRole,
-        status: 'online',
-        updatedAt: Date.now(),
-        lat: currentLat,
-        lon: currentLon,
-        speed: Number(
-          document.getElementById('hudSpeed').textContent
-        ) || 0
-      }
-
-   
-async function finishCrewLogin(c, authData) {
-  crewAuth = {
-    apiKey: c.apiKey,
-    dbUrl: c.dbUrl,
-    group: c.group,
-    name: c.name,
-    uid: authData.localId,
-    idToken: authData.idToken,
-    refreshToken: authData.refreshToken,
-    expiresAt: Date.now() +
-      (Number(authData.expiresIn || 3600) * 1000) - 60000
-  };
-
-  try {
     const memberRole = await crewDbRequest(
       `groups/${encodeURIComponent(c.group)}/members/${encodeURIComponent(authData.localId)}`,
       'GET'
@@ -1394,6 +1336,12 @@ async function finishCrewLogin(c, authData) {
     }
 
     crewAuth.role = memberRole;
+
+    const leaderCard = document.getElementById('leaderRequestsCard');
+
+    if (leaderCard) {
+      leaderCard.classList.toggle('hidden', memberRole !== 'leader');
+    }
 
     await crewDbRequest(
       `groups/${encodeURIComponent(c.group)}/riders/${encodeURIComponent(authData.localId)}`,
@@ -1444,6 +1392,14 @@ async function finishCrewLogin(c, authData) {
 
     refreshRiderAnalytics();
 
+    if (memberRole === 'leader') {
+      try {
+        await loadLeaderRequests();
+      } catch (requestError) {
+        console.error('Leader requests loading failed:', requestError);
+      }
+    }
+
   } catch (error) {
     crewAuth = null;
     localStorage.removeItem('munnar_crew_auth');
@@ -1451,7 +1407,7 @@ async function finishCrewLogin(c, authData) {
     throw error;
   }
 }
-    
+
       
     async function refreshCrewToken() {
       if (!crewAuth?.refreshToken) return;
