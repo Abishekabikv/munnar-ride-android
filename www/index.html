@@ -1200,15 +1200,65 @@
       return data;
     }
 
-    async function createCrewAccount() {
-      const c = crewConfig(); if (!validCrewConfig(c)) return;
-      try {
-        showToast('Creating rider account…');
-        const data = await firebaseAuthRequest('accounts:signUp', c.apiKey, { email: c.email, password: c.password, returnSecureToken: true });
-        await finishCrewLogin(c, data);
-        showToast('Account created and crew joined');
-      } catch (e) { showToast(firebaseErrorText(e.message), 'error'); }
-    }
+    
+async function createCrewAccount() {
+  const c = crewConfig();
+  if (!validCrewConfig(c)) return;
+
+  let authData = null;
+
+  try {
+    showToast('Creating rider account…');
+
+    authData = await firebaseAuthRequest(
+      'accounts:signUp',
+      c.apiKey,
+      {
+        email: c.email,
+        password: c.password,
+        returnSecureToken: true
+      }
+    );
+
+    // Temporarily authenticate to submit the join request.
+    crewAuth = {
+      apiKey: c.apiKey,
+      dbUrl: c.dbUrl,
+      group: c.group,
+      name: c.name,
+      uid: authData.localId,
+      idToken: authData.idToken,
+      refreshToken: authData.refreshToken,
+      expiresAt: Date.now() +
+        (Number(authData.expiresIn || 3600) * 1000) - 60000
+    };
+
+    // Submit a request for Leader approval.
+    await crewDbRequest(
+      `joinRequests/${encodeURIComponent(c.group)}/${encodeURIComponent(authData.localId)}`,
+      'PUT',
+      {
+        uid: authData.localId,
+        name: c.name,
+        email: c.email,
+        status: 'pending',
+        requestedAt: Date.now()
+      }
+    );
+
+    // Do not start GPS sharing before approval.
+    crewAuth = null;
+
+    showToast(
+      'Join request submitted. Wait for Leader approval.'
+    );
+
+  } catch (e) {
+    crewAuth = null;
+    showToast(firebaseErrorText(e.message), 'error');
+  }
+}
+    
 
     async function connectCrewAccount() {
       const c = crewConfig(); if (!validCrewConfig(c)) return;
