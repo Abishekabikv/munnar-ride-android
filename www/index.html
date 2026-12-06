@@ -695,6 +695,66 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
+   let lastRoadDistanceFetchAt = 0;
+   let lastRoadDistanceLat = null;
+   let lastRoadDistanceLon = null;
+   let roadDistanceBusy = false;
+
+    async function updateRoadDistanceToBase(latitude, longitude) {
+  const now = Date.now();
+
+  const movedKm = lastRoadDistanceLat === null
+    ? Infinity
+    : haversineKm(
+        lastRoadDistanceLat,
+        lastRoadDistanceLon,
+        latitude,
+        longitude
+      );
+
+  if (roadDistanceBusy) return;
+
+  // Refresh route every 2 minutes after at least 500m movement
+  if (
+    lastRoadDistanceFetchAt &&
+    (now - lastRoadDistanceFetchAt < 120000 || movedKm < 0.5)
+  ) {
+    return;
+  }
+
+  roadDistanceBusy = true;
+  lastRoadDistanceFetchAt = now;
+
+  try {
+    const url =
+      `https://router.project-osrm.org/route/v1/driving/${longitude},${latitude};${BASE_LON},${BASE_LAT}?overview=false`;
+
+    const response = await fetch(url);
+
+    if (!response.ok) {
+      throw new Error(`Routing service HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    const route = data.routes && data.routes[0];
+
+    if (!route || typeof route.distance !== 'number') {
+      throw new Error('No driving route found');
+    }
+
+    document.getElementById('distToBaseText').textContent =
+      `${(route.distance / 1000).toFixed(1)} km`;
+
+    lastRoadDistanceLat = latitude;
+    lastRoadDistanceLon = longitude;
+
+  } catch (error) {
+    console.warn('Road distance update failed:', error);
+  } finally {
+    roadDistanceBusy = false;
+  }
+    }
+
     // ==================== SCREEN WAKE LOCK ====================
     async function toggleWakeLock() {
       if (!('wakeLock' in navigator)) {
