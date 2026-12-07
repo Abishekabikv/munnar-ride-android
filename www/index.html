@@ -692,6 +692,9 @@
     let recordingStartedAt = null;
     let recordingTimer = null;
     let crewAuth = JSON.parse(localStorage.getItem('munnar_crew_auth') || 'null');
+    // Live Crew Map State
+    let crewLeafletMap = null;
+    let crewMapMarkers = {};
     let crewRefreshTimer = null;
     let crewLastData = null;
     let crewSyncBusy = false;
@@ -892,12 +895,114 @@ const route = routes[0];
       });
       document.getElementById(`tab-${tabName}`).classList.remove('hidden');
 
+      if (tabName === 'map') {
+           initializeCrewMap();
+
+      if (crewLastData) {
+            renderCrewMap(crewLastData.riders || {});
+       }
+      }
+
       document.querySelectorAll('.nav-btn').forEach(b => {
         b.classList.remove('bg-white', 'text-zinc-950', 'font-extrabold');
         b.classList.add('text-zinc-400', 'font-semibold');
       });
       btn.classList.remove('text-zinc-400', 'font-semibold');
       btn.classList.add('bg-white', 'text-zinc-950', 'font-extrabold');
+    }
+
+    function initializeCrewMap() {
+  if (crewLeafletMap) {
+    setTimeout(() => crewLeafletMap.invalidateSize(), 200);
+    return;
+  }
+
+  const mapElement = document.getElementById('crewLiveMap');
+  if (!mapElement || typeof L === 'undefined') return;
+
+  crewLeafletMap = L.map('crewLiveMap').setView(
+    [10.0889, 77.0595],
+    11
+  );
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(crewLeafletMap);
+
+  setTimeout(() => crewLeafletMap.invalidateSize(), 300);
+    }
+
+    function renderCrewMap(riders) {
+  if (!crewLeafletMap) return;
+
+  const riderIds = Object.keys(riders || {});
+  let visibleCount = 0;
+const validRiderIds = new Set();
+
+  riderIds.forEach(uid => {
+    const rider = riders[uid];
+
+    if (
+  !rider ||
+  rider.lat === null || rider.lat === undefined || rider.lat === '' ||
+  rider.lon === null || rider.lon === undefined || rider.lon === '' ||
+  !Number.isFinite(Number(rider.lat)) ||
+  !Number.isFinite(Number(rider.lon))
+) return;
+
+    const lat = Number(rider.lat);
+    const lon = Number(rider.lon);
+
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
+
+    visibleCount++;
+    validRiderIds.add(uid);
+
+    const isLeader = rider.role === 'leader';
+    const markerColor = isLeader ? '#10b981' : '#3b82f6';
+
+    const icon = L.divIcon({
+      className: 'crew-map-marker',
+      html: `<div style="width:22px;height:22px;border-radius:50%;background:${markerColor};border:3px solid white;box-shadow:0 2px 8px #0008;"></div>`,
+      iconSize: [22, 22],
+      iconAnchor: [11, 11]
+    });
+
+    const popup = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = rider.name || 'Unknown Rider';
+
+    const details = document.createElement('div');
+    details.textContent =
+      `${isLeader ? 'Leader' : 'Crew'} · ${rider.status || 'Unknown'}`;
+
+    popup.append(name, details);
+
+    if (crewMapMarkers[uid]) {
+      crewMapMarkers[uid].setLatLng([lat, lon]);
+      crewMapMarkers[uid].setIcon(icon);
+      crewMapMarkers[uid].setPopupContent(popup);
+    } else {
+      crewMapMarkers[uid] = L.marker([lat, lon], { icon })
+        .addTo(crewLeafletMap)
+        .bindPopup(popup);
+    }
+  });
+
+  // Remove markers for riders no longer in the Firebase group
+  Object.keys(crewMapMarkers).forEach(uid => {
+  if (!riders || !riders[uid]) {
+    crewLeafletMap.removeLayer(crewMapMarkers[uid]);
+    delete crewMapMarkers[uid];
+  }
+});
+
+  document.getElementById('crewMapCount').textContent =
+    `Riders on map: ${visibleCount}`;
+
+  document.getElementById('crewMapStatus').textContent =
+    visibleCount ? 'Live locations' : 'Waiting for riders';
     }
 
     // ==================== COMPASS HELPER ====================
@@ -1629,6 +1734,9 @@ async function crewDbRequest(path, method = 'GET', body = undefined) {
         await crewDbRequest(`groups/${encodeURIComponent(crewAuth.group)}/riders/${encodeURIComponent(crewAuth.uid)}`, 'PATCH', rider);
         const data = await crewDbRequest(`groups/${encodeURIComponent(crewAuth.group)}`, 'GET');
         crewLastData = data || {};
+        if (crewLeafletMap) {
+             renderCrewMap(crewLastData.riders || {});
+        }
         renderCrewRoster(crewLastData.riders || {}, crewLastData.meta || {}, crewLastData.checkins || {});
         renderCrewChat(crewLastData.chat || {});
         renderCrewPolls(crewLastData.polls || {});
