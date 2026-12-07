@@ -156,6 +156,13 @@
         </button>
       </div>
 
+      <!-- Full Screen Riding Map Button -->
+      <button onclick="openRidingMap()"
+      class="tactile-btn w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-sky-500/15 border border-sky-400/20 text-sky-300 font-extrabold text-sm">
+      🗺️ Open Full-Screen Riding Map
+      <span class="text-xs">↗</span>
+      </button>
+
       <!-- Primary Speedometer & Live Rider Location Card -->
       <div class="glass-card rounded-3xl p-5 relative overflow-hidden">
         <div class="absolute -top-20 -right-20 w-52 h-52 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none"></div>
@@ -649,6 +656,58 @@
       </div>
 
     </section>
+
+   <!-- FULL SCREEN RIDING MAP -->
+<section id="ridingMapScreen"
+  class="hidden fixed inset-0 z-[9999] bg-black">
+
+  <!-- Map -->
+  <div id="ridingLiveMap"
+    class="absolute inset-0"
+    style="z-index:1;">
+  </div>
+
+  <!-- Top bar -->
+  <div class="absolute top-0 left-0 right-0 p-4 flex justify-between items-center"
+    style="z-index:1000;">
+
+    <div class="bg-black/80 backdrop-blur rounded-xl px-4 py-2">
+      <p class="text-white text-sm font-black">🗺️ LIVE RIDING MAP</p>
+      <p id="ridingMapStatus"
+        class="text-emerald-400 text-xs">Waiting for GPS</p>
+    </div>
+
+    <button onclick="closeRidingMap()"
+      class="bg-red-500 text-white rounded-full w-12 h-12 font-black text-xl">
+      ✕
+    </button>
+  </div>
+
+  <!-- Floating ride statistics -->
+  <div class="absolute bottom-6 left-3 right-3 grid grid-cols-3 gap-2"
+    style="z-index:1000;">
+
+    <div class="bg-black/85 backdrop-blur rounded-2xl p-3 text-center">
+      <p class="text-[10px] text-zinc-400">SPEED</p>
+      <p id="ridingMapSpeed"
+        class="text-xl font-black text-emerald-400">0 km/h</p>
+    </div>
+
+    <div class="bg-black/85 backdrop-blur rounded-2xl p-3 text-center">
+      <p class="text-[10px] text-zinc-400">TRIP DIST</p>
+      <p id="ridingMapDistance"
+        class="text-xl font-black text-white">0.0 km</p>
+    </div>
+
+    <div class="bg-black/85 backdrop-blur rounded-2xl p-3 text-center">
+      <p class="text-[10px] text-zinc-400">MAX SPEED</p>
+      <p id="ridingMapMaxSpeed"
+        class="text-xl font-black text-amber-400">0 km/h</p>
+    </div>
+
+  </div>
+
+</section>
 
   </main>
 
@@ -1278,6 +1337,119 @@ const validRiderIds = new Set();
     visibleCount ? 'Live locations' : 'Waiting for riders';
     }
 
+    // ==================== LIVE RIDING MAP ====================
+
+let ridingLeafletMap = null;
+let ridingLocationMarker = null;
+
+function openRidingMap() {
+  const screen = document.getElementById('ridingMapScreen');
+  screen.classList.remove('hidden');
+
+  if (!ridingLeafletMap) {
+    if (typeof L === 'undefined') {
+      showToast('Map library unavailable', 'error');
+      screen.classList.add('hidden');
+      return;
+    }
+
+    ridingLeafletMap = L.map('ridingLiveMap', {
+      zoomControl: false
+    }).setView(
+      [currentLat || 10.0889, currentLon || 77.0595],
+      17
+    );
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(ridingLeafletMap);
+
+    L.control.zoom({ position: 'topright' }).addTo(ridingLeafletMap);
+  }
+
+  setTimeout(() => {
+    ridingLeafletMap.invalidateSize();
+
+    if (currentLat !== null && currentLon !== null) {
+      updateRidingMapPosition(currentLat, currentLon);
+    }
+  }, 300);
+}
+
+function closeRidingMap() {
+  document.getElementById('ridingMapScreen')
+    .classList.add('hidden');
+}
+
+function updateRidingMapPosition(lat, lon, heading, speed) {
+  if (!ridingLeafletMap) return;
+
+  const position = [lat, lon];
+
+  if (!ridingLocationMarker) {
+    const icon = L.divIcon({
+      className: 'riding-location-icon',
+      html: `
+        <div style="
+          width:38px;
+          height:38px;
+          display:flex;
+          align-items:center;
+          justify-content:center;
+          font-size:32px;
+          filter:drop-shadow(0 2px 4px #000);
+          transform:rotate(${Number.isFinite(heading) ? heading : 0}deg);
+        ">▲</div>
+      `,
+      iconSize: [38, 38],
+      iconAnchor: [19, 19]
+    });
+
+    ridingLocationMarker = L.marker(position, {
+      icon,
+      zIndexOffset: 1000
+    }).addTo(ridingLeafletMap);
+  } else {
+    ridingLocationMarker.setLatLng(position);
+
+    ridingLocationMarker.setIcon(L.divIcon({
+      className: 'riding-location-icon',
+      html: `
+        <div style="
+          width:38px;
+          height:38px;
+          display:flex;
+          align-items:center;
+          justify-content:center;
+          font-size:32px;
+          filter:drop-shadow(0 2px 4px #000);
+          transform:rotate(${Number.isFinite(heading) ? heading : 0}deg);
+        ">▲</div>
+      `,
+      iconSize: [38, 38],
+      iconAnchor: [19, 19]
+    }));
+  }
+
+  // Keep the rider centred on the map
+  ridingLeafletMap.setView(position, ridingLeafletMap.getZoom(), {
+    animate: false
+  });
+
+  document.getElementById('ridingMapStatus').textContent =
+    'GPS tracking active';
+
+  document.getElementById('ridingMapSpeed').textContent =
+    `${Math.round((speed || 0) * 3.6)} km/h`;
+
+  document.getElementById('ridingMapDistance').textContent =
+    `${tripDistanceKm.toFixed(1)} km`;
+
+  document.getElementById('ridingMapMaxSpeed').textContent =
+    `${Math.round(maxSpeedKmh)} km/h`;
+}
+
     // ==================== COMPASS HELPER ====================
     function getCardinal(deg) {
       if (deg === null || isNaN(deg)) return '--°';
@@ -1357,6 +1529,14 @@ const validRiderIds = new Set();
       currentLat = latitude;
       currentLon = longitude;
 
+      // Update full-screen riding map
+      updateRidingMapPosition(
+      latitude,
+      longitude,
+      heading,
+      speed
+    );
+  
       if (isRecordingRide && accuracy <= 60) {
         const last = rideTrack[rideTrack.length - 1];
         if (!last || (Date.now() - last.time >= 4000 && haversineKm(last.lat, last.lon, latitude, longitude) >= 0.008)) {
