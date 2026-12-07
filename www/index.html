@@ -634,6 +634,14 @@
           class="text-xs text-zinc-400">
           Riders on map: 0
         </div>
+
+        <button
+  id="enableCrewAlertsBtn"
+  onclick="enableCrewAlerts()"
+  class="w-full rounded-xl bg-amber-500/15 border border-amber-500/30 p-3 text-sm font-bold text-amber-300">
+  🔔 Enable Sound & Notifications
+        </button>
+        
         <div id="crewSeparationAlert"
   class="hidden rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">
         </div>
@@ -698,6 +706,107 @@
     // Live Crew Map State
     let crewLeafletMap = null;
     let crewMapMarkers = {};
+    // Crew Separation Alert Settings
+    let crewAlertAudioContext = null;
+    let crewAlertSoundEnabled = false;
+    let crewAlertNotificationEnabled = false;
+    let crewAlertedRiders = new Set();
+    async function enableCrewAlerts() {
+  try {
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
+
+    if (AudioContextClass) {
+      crewAlertAudioContext =
+        crewAlertAudioContext || new AudioContextClass();
+
+      await crewAlertAudioContext.resume();
+      crewAlertSoundEnabled =
+        crewAlertAudioContext.state === 'running';
+    }
+
+    if ('Notification' in window) {
+      const permission = await Notification.requestPermission();
+
+      crewAlertNotificationEnabled =
+        permission === 'granted';
+    }
+
+    const button = document.getElementById('enableCrewAlertsBtn');
+
+    if (button) {
+      button.textContent =
+        crewAlertSoundEnabled && crewAlertNotificationEnabled
+          ? '🔔 Sound & Notifications Enabled'
+          : crewAlertSoundEnabled
+            ? '🔔 Sound Enabled · Notifications Unavailable'
+            : '🔔 Notifications / Sound Unavailable';
+    }
+
+  } catch (error) {
+    console.error('Crew alert setup failed:', error);
+  }
+    }
+    function playCrewSeparationSound() {
+  if (!crewAlertSoundEnabled || !crewAlertAudioContext) return;
+
+  try {
+    const oscillator = crewAlertAudioContext.createOscillator();
+    const gain = crewAlertAudioContext.createGain();
+
+    oscillator.connect(gain);
+    gain.connect(crewAlertAudioContext.destination);
+
+    oscillator.frequency.value = 880;
+    oscillator.type = 'sine';
+
+    gain.gain.setValueAtTime(
+      0.3,
+      crewAlertAudioContext.currentTime
+    );
+
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      crewAlertAudioContext.currentTime + 0.6
+    );
+
+    oscillator.start();
+    oscillator.stop(
+      crewAlertAudioContext.currentTime + 0.6
+    );
+  } catch (error) {
+    console.error('Crew alert sound failed:', error);
+  }
+    }
+    function showCrewSeparationNotification(name, distance) {
+  if (
+    !crewAlertNotificationEnabled ||
+    !('Notification' in window) ||
+    Notification.permission !== 'granted'
+  ) return;
+
+  try {
+    const notification = new Notification(
+      '⚠️ Rider Separation Alert',
+      {
+        body: `${name} is ${distance.toFixed(2)} km away from the Leader.`,
+        tag: `crew-separation-${name}`,
+        requireInteraction: true
+      }
+    );
+
+    notification.onclick = function () {
+      window.focus();
+      switchTab(
+        'map',
+        document.querySelector(".nav-btn[onclick*=\"switchTab('map'")
+      );
+      notification.close();
+    };
+  } catch (error) {
+    console.error('Crew notification failed:', error);
+  }
+    }
     // Rider Separation Alert
     const CREW_SEPARATION_LIMIT_KM = 2;
 
@@ -749,6 +858,7 @@
   !leader.updatedAt ||
   Date.now() - Number(leader.updatedAt) > 30000
 ) {
+  crewAlertedRiders.clear();
   alertBox.textContent = 'Waiting for fresh Leader GPS...';
   alertBox.classList.remove('hidden');
   return;
@@ -769,16 +879,22 @@
   entries.forEach(([uid, rider]) => {
     if (!rider || rider.role !== 'crew') return;
 
-  if (
-      !rider.updatedAt ||
-       Date.now() - Number(rider.updatedAt) > 30000
-      ) return;
+    if (
+  !rider.updatedAt ||
+  Date.now() - Number(rider.updatedAt) > 30000
+) {
+  crewAlertedRiders.delete(uid);
+  return;
+    }
 
     if (
-      rider.lat == null || rider.lon == null ||
-      !Number.isFinite(Number(rider.lat)) ||
-      !Number.isFinite(Number(rider.lon))
-    ) return;
+  rider.lat == null || rider.lon == null ||
+  !Number.isFinite(Number(rider.lat)) ||
+  !Number.isFinite(Number(rider.lon))
+) {
+  crewAlertedRiders.delete(uid);
+  return;
+    }
 
     const distance = calculateCrewDistanceKm(
       Number(leader.lat),
@@ -788,9 +904,24 @@
     );
 
     if (distance > CREW_SEPARATION_LIMIT_KM) {
-      separatedRiders.push(
-        `${rider.name || 'Unknown Rider'} — ${distance.toFixed(2)} km`
-      );
+
+  if (!crewAlertedRiders.has(uid)) {
+    crewAlertedRiders.add(uid);
+
+    playCrewSeparationSound();
+
+    showCrewSeparationNotification(
+      rider.name || 'Unknown Rider',
+      distance
+    );
+  }
+
+  separatedRiders.push(
+    `${rider.name || 'Unknown Rider'} — ${distance.toFixed(2)} km`
+  );
+
+} else {
+  crewAlertedRiders.delete(uid);
     }
   });
 
