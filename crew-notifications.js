@@ -24,7 +24,11 @@ window.crewNativeNotifications = {
             id: Math.floor(Date.now() % 2147483647),
             title: '⚠️ Rider Separation Alert',
             body: `${name} is ${distance.toFixed(2)} km away from the Leader.`,
-            schedule: { at: new Date(Date.now() + 1000) },
+            schedule: {
+  at: new Date(Date.now() + 1000),
+  repeats: false
+},
+isExactNotification: false,
             ongoing: true,
             autoCancel: true,
             extra: { type: 'crew-separation' }
