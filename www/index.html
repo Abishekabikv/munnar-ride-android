@@ -726,7 +726,7 @@
   lastRoadDistanceFetchAt = now;
 
   try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${longitude},${latitude};${BASE_LON},${BASE_LAT}?overview=false`;
+    const url = `https://router.project-osrm.org/route/v1/driving/${longitude},${latitude};${BASE_LON},${BASE_LAT}?overview=false&alternatives=true;'
     
     const response = await fetch(url);
 
