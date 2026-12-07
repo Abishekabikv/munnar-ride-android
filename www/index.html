@@ -998,6 +998,17 @@ const validRiderIds = new Set();
   }
 });
 
+      if (visibleCount > 0) {
+  const markerGroup = L.featureGroup(
+    Object.values(crewMapMarkers)
+  );
+
+  crewLeafletMap.fitBounds(markerGroup.getBounds(), {
+    padding: [40, 40],
+    maxZoom: 15
+  });
+      }
+
   document.getElementById('crewMapCount').textContent =
     `Riders on map: ${visibleCount}`;
 
