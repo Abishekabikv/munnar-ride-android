@@ -1,21 +1,23 @@
+
 {
   "name": "munnar-ride-companion-android",
   "version": "1.0.0",
   "private": true,
   "description": "Android app wrapper for Munnar Ride Companion, preserving the existing web UI.",
   "scripts": {
-    "android:setup": "npx cap add android && node scripts/patch-android-manifest.cjs && npx cap sync android",
-    "android:sync": "node scripts/patch-android-manifest.cjs && npx cap sync android",
+    "android:setup": "npx cap add android && node scripts/patch-android-manifest.cjs && npm run android:bundle && npx cap sync android",
+    "android:bundle": "esbuild crew-notifications.js --bundle --format=iife --platform=browser --outfile=www/crew-notifications.bundle.js",
+    "android:sync": "node scripts/patch-android-manifest.cjs && npm run android:bundle && npx cap sync android",
     "android:open": "npx cap open android",
     "android:build": "cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
     "@capacitor/android": "latest",
-    "@capacitor/core": "latest"
+    "@capacitor/core": "latest",
     "@capacitor/local-notifications": "latest"
   },
   "devDependencies": {
-    "@capacitor/cli": "latest"
+    "@capacitor/cli": "latest",
     "esbuild": "latest"
   }
 }
