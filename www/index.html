@@ -717,7 +717,7 @@
   // Refresh route every 2 minutes after at least 500m movement
   if (
     lastRoadDistanceFetchAt &&
-    (now - lastRoadDistanceFetchAt < 120000 || movedKm < 0.5)
+    (now - lastRoadDistanceFetchAt < 5000 || movedKm < 0.05)
   ) {
     return;
   }
