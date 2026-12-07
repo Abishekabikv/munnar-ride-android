@@ -4,3 +4,6 @@ android/.idea/
 android/build/
 android/app/build/
 .DS_Store
+
+# Capacitor-generated Android project
+/android/
