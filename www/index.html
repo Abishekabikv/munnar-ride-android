@@ -876,6 +876,18 @@
 
   const separatedRiders = [];
 
+  const currentCrewIds = new Set(
+  entries
+    .filter(([uid, rider]) => rider && rider.role === 'crew')
+    .map(([uid]) => uid)
+);
+
+crewAlertedRiders.forEach(uid => {
+  if (!currentCrewIds.has(uid)) {
+    crewAlertedRiders.delete(uid);
+  }
+});
+
   entries.forEach(([uid, rider]) => {
     if (!rider || rider.role !== 'crew') return;
 
