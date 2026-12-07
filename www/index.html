@@ -711,8 +711,10 @@
     let crewAlertSoundEnabled = false;
     let crewAlertNotificationEnabled = false;
     let crewAlertedRiders = new Set();
-    async function enableCrewAlerts() {
+    
+async function enableCrewAlerts() {
   try {
+    // Enable existing sound alert
     const AudioContextClass =
       window.AudioContext || window.webkitAudioContext;
 
@@ -721,18 +723,25 @@
         crewAlertAudioContext || new AudioContextClass();
 
       await crewAlertAudioContext.resume();
+
       crewAlertSoundEnabled =
         crewAlertAudioContext.state === 'running';
     }
 
-    if ('Notification' in window) {
-      const permission = await Notification.requestPermission();
-
+    // Request native Android notification permission
+    if (
+      window.crewNativeNotifications &&
+      typeof window.crewNativeNotifications.requestPermission === 'function'
+    ) {
       crewAlertNotificationEnabled =
-        permission === 'granted';
+        await window.crewNativeNotifications.requestPermission();
+    } else {
+      crewAlertNotificationEnabled = false;
+      console.error('Native notification bridge not loaded.');
     }
 
-    const button = document.getElementById('enableCrewAlertsBtn');
+    const button =
+      document.getElementById('enableCrewAlertsBtn');
 
     if (button) {
       button.textContent =
@@ -746,7 +755,8 @@
   } catch (error) {
     console.error('Crew alert setup failed:', error);
   }
-    }
+}
+    
     function playCrewSeparationSound() {
   if (!crewAlertSoundEnabled || !crewAlertAudioContext) return;
 
