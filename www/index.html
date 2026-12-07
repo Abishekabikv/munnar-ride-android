@@ -788,37 +788,26 @@ async function enableCrewAlerts() {
     console.error('Crew alert sound failed:', error);
   }
     }
-    function showCrewSeparationNotification(name, distance) {
-  if (
-    !crewAlertNotificationEnabled ||
-    !('Notification' in window) ||
-    Notification.permission !== 'granted'
-  ) return;
+    
+async function showCrewSeparationNotification(name, distance) {
+  if (!crewAlertNotificationEnabled) return;
 
   try {
-    const notification = new Notification(
-      '⚠️ Rider Separation Alert',
-      {
-        body: `${name} is ${distance.toFixed(2)} km away from the Leader.`,
-        tag: `crew-separation-${name}`,
-        requireInteraction: true
-      }
-    );
+    if (
+      !window.crewNativeNotifications ||
+      typeof window.crewNativeNotifications.show !== 'function'
+    ) {
+      console.error('Native notification bridge unavailable.');
+      return;
+    }
 
-    notification.onclick = function () {
-      window.focus();
-      switchTab(
-        'map',
-        document.querySelector(".nav-btn[onclick*=\"switchTab('map'")
-      );
-      notification.close();
-    };
+    await window.crewNativeNotifications.show(name, distance);
+
   } catch (error) {
     console.error('Crew notification failed:', error);
   }
-    }
-    // Rider Separation Alert
-    const CREW_SEPARATION_LIMIT_KM = 2;
+}
+    
 
     function calculateCrewDistanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
