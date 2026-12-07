@@ -887,7 +887,7 @@ const route = routes[0];
 
     // ==================== TAB NAVIGATION ====================
     function switchTab(tabName, btn) {
-      ['hud', 'routes', 'crew', 'fuel', 'sos'].forEach(t => {
+      ['hud', 'routes', 'crew', 'map', 'fuel', 'sos'].forEach(t => {
         document.getElementById(`tab-${t}`).classList.add('hidden');
       });
       document.getElementById(`tab-${tabName}`).classList.remove('hidden');
