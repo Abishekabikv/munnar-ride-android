@@ -634,6 +634,9 @@
           class="text-xs text-zinc-400">
           Riders on map: 0
         </div>
+        <div id="crewSeparationAlert"
+  class="hidden rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">
+        </div>
 
       </div>
 
@@ -695,6 +698,115 @@
     // Live Crew Map State
     let crewLeafletMap = null;
     let crewMapMarkers = {};
+    // Rider Separation Alert
+    const CREW_SEPARATION_LIMIT_KM = 2;
+
+    function calculateCrewDistanceKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const toRad = value => value * Math.PI / 180;
+
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) *
+    Math.cos(toRad(lat2)) *
+    Math.sin(dLon / 2) ** 2;
+
+  return 2 * R * Math.atan2(
+    Math.sqrt(a),
+    Math.sqrt(1 - a)
+  );
+    }
+
+    function renderCrewSeparationAlerts(riders) {
+  const alertBox = document.getElementById('crewSeparationAlert');
+
+  if (!alertBox) return;
+
+  // Show separation alerts only to the Leader
+  if (!crewAuth || crewAuth.role !== 'leader') {
+    alertBox.classList.add('hidden');
+    return;
+  }
+
+  const entries = Object.entries(riders || {});
+
+  const leaderEntry = entries.find(
+    ([uid, rider]) => rider && rider.role === 'leader'
+  );
+
+  if (!leaderEntry) {
+    alertBox.textContent = 'Waiting for Leader GPS...';
+    alertBox.classList.remove('hidden');
+    return;
+  }
+
+  const leader = leaderEntry[1];
+
+      if (
+  !leader.updatedAt ||
+  Date.now() - Number(leader.updatedAt) > 30000
+) {
+  alertBox.textContent = 'Waiting for fresh Leader GPS...';
+  alertBox.classList.remove('hidden');
+  return;
+      }
+
+  if (
+    leader.lat == null || leader.lon == null ||
+    !Number.isFinite(Number(leader.lat)) ||
+    !Number.isFinite(Number(leader.lon))
+  ) {
+    alertBox.textContent = 'Waiting for Leader GPS...';
+    alertBox.classList.remove('hidden');
+    return;
+  }
+
+  const separatedRiders = [];
+
+  entries.forEach(([uid, rider]) => {
+    if (!rider || rider.role !== 'crew') return;
+
+  if (
+      !rider.updatedAt ||
+       Date.now() - Number(rider.updatedAt) > 30000
+      ) return;
+
+    if (
+      rider.lat == null || rider.lon == null ||
+      !Number.isFinite(Number(rider.lat)) ||
+      !Number.isFinite(Number(rider.lon))
+    ) return;
+
+    const distance = calculateCrewDistanceKm(
+      Number(leader.lat),
+      Number(leader.lon),
+      Number(rider.lat),
+      Number(rider.lon)
+    );
+
+    if (distance > CREW_SEPARATION_LIMIT_KM) {
+      separatedRiders.push(
+        `${rider.name || 'Unknown Rider'} — ${distance.toFixed(2)} km`
+      );
+    }
+  });
+
+  if (separatedRiders.length === 0) {
+    alertBox.classList.add('hidden');
+    alertBox.textContent = '';
+    return;
+  }
+
+  alertBox.textContent =
+    '⚠️ RIDER SEPARATION ALERT\n' + separatedRiders.join('\n');
+
+  alertBox.style.whiteSpace = 'pre-line';
+  alertBox.classList.remove('hidden');
+    }
+    
     let crewRefreshTimer = null;
     let crewLastData = null;
     let crewSyncBusy = false;
@@ -1748,6 +1860,7 @@ async function crewDbRequest(path, method = 'GET', body = undefined) {
         if (crewLeafletMap) {
              renderCrewMap(crewLastData.riders || {});
         }
+        renderCrewSeparationAlerts(crewLastData.riders || {});
         renderCrewRoster(crewLastData.riders || {}, crewLastData.meta || {}, crewLastData.checkins || {});
         renderCrewChat(crewLastData.chat || {});
         renderCrewPolls(crewLastData.polls || {});
