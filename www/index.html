@@ -1308,8 +1308,8 @@ const validRiderIds = new Set();
         },
         {
           enableHighAccuracy: true,
-          maximumAge: 1000,
-          timeout: 15000
+          maximumAge: 0,
+          timeout: 20000
         }
       );
     }
@@ -1317,16 +1317,30 @@ const validRiderIds = new Set();
     async function onPositionUpdate(pos) {
       const { latitude, longitude, speed, altitude, heading, accuracy } = pos.coords;
 
-      // Accumulate Trip Odometer (filter GPS jitter < 10m)
-      if (prevLat !== null && prevLon !== null && accuracy < 50) {
-        const delta = haversineKm(prevLat, prevLon, latitude, longitude);
-        if (delta > 0.01 && delta < 2) {
-          tripDistanceKm += delta;
-          document.getElementById('tripDistText').textContent = `${tripDistanceKm.toFixed(1)} km`;
-        }
-      }
-      prevLat = latitude;
-      prevLon = longitude;
+    // Accumulate Trip Odometer using valid GPS fixes
+    if (accuracy <= 20) {
+    if (prevLat !== null && prevLon !== null) {
+    const delta = haversineKm(
+      prevLat,
+      prevLon,
+      latitude,
+      longitude
+    );
+
+    // Ignore GPS jitter below 5 metres.
+    // Reject unrealistic GPS jumps above 500 metres per update.
+    if (delta >= 0.005 && delta <= 0.5) {
+      tripDistanceKm += delta;
+
+      document.getElementById('tripDistText').textContent =
+        `${tripDistanceKm.toFixed(1)} km`;
+    }
+  }
+
+  // Update previous position only with a valid GPS fix.
+  prevLat = latitude;
+  prevLon = longitude;
+}
       currentLat = latitude;
       currentLon = longitude;
 
@@ -1446,13 +1460,19 @@ const validRiderIds = new Set();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
 
-    function resetTripStats() {
-      tripDistanceKm = 0;
-      maxSpeedKmh = 0;
-      document.getElementById('tripDistText').textContent = '0.0 km';
-      document.getElementById('maxSpeedText').textContent = '0 km/h';
-      showToast('Trip odometer & max speed reset');
-    }
+   function resetTripStats() {
+  tripDistanceKm = 0;
+  maxSpeedKmh = 0;
+
+  // Start a fresh GPS distance calculation
+  prevLat = null;
+  prevLon = null;
+
+  document.getElementById('tripDistText').textContent = '0.0 km';
+  document.getElementById('maxSpeedText').textContent = '0 km/h';
+
+  showToast('Trip odometer & max speed reset');
+}
 
     function shareLiveLocation() {
       if (!currentLat || !currentLon) {
