@@ -693,8 +693,16 @@
     let currentLon = null;
     let prevLat = null;
     let prevLon = null;
-    let tripDistanceKm = 0;
+    let tripDistanceKm = Number(
+  localStorage.getItem('munnar_trip_distance') || 0
+);
+
+if (!Number.isFinite(tripDistanceKm) || tripDistanceKm < 0) {
+  tripDistanceKm = 0;
+}
     let maxSpeedKmh = 0;
+    document.getElementById('tripDistText').textContent =
+  `${tripDistanceKm.toFixed(1)} km`;
     let lastGeocodeTime = 0;
     let lastWeatherTime = 0;
     let crewSyncInterval = null;
@@ -1332,6 +1340,11 @@ const validRiderIds = new Set();
     if (delta >= 0.005 && delta <= 0.5) {
       tripDistanceKm += delta;
 
+      localStorage.setItem(
+  'munnar_trip_distance',
+  tripDistanceKm.toString()
+);
+
       document.getElementById('tripDistText').textContent =
         `${tripDistanceKm.toFixed(1)} km`;
     }
@@ -1462,6 +1475,7 @@ const validRiderIds = new Set();
 
    function resetTripStats() {
   tripDistanceKm = 0;
+  localStorage.setItem('munnar_trip_distance', '0');
   maxSpeedKmh = 0;
 
   // Start a fresh GPS distance calculation
