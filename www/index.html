@@ -726,7 +726,7 @@
   lastRoadDistanceFetchAt = now;
 
   try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${longitude},${latitude};${BASE_LON},${BASE_LAT}?overview=false&alternatives=true;'
+    const url = `https://router.project-osrm.org/route/v1/driving/${longitude},${latitude};${BASE_LON},${BASE_LAT}?overview=false&alternatives=true`;
     
     const response = await fetch(url);
 
@@ -735,7 +735,14 @@
     }
 
     const data = await response.json();
-    const route = data.routes && data.routes[0];
+    const routes = data.routes || [];
+
+console.log(
+  'OSRM alternative route distances:',
+  routes.map(route => (route.distance / 1000).toFixed(1) + ' km')
+);
+
+const route = routes[0];
 
     if (!route || typeof route.distance !== 'number') {
       throw new Error('No driving route found');
