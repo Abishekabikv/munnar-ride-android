@@ -51,6 +51,23 @@
     body.native-navigation-active {
       background: transparent !important;
       background-image: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: hidden !important;
+    }
+
+    body.native-navigation-active > header,
+    body.native-navigation-active > main,
+    body.native-navigation-active > nav {
+      display: none !important;
+    }
+
+    body.native-navigation-active #motorcycleNavigationScreen {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      overflow: hidden !important;
     }
 
     body.native-navigation-active #motorcycleNavigationScreen {
@@ -60,6 +77,65 @@
     body.native-navigation-active #motorcycleNavigationMap {
       display: none !important;
     }
+    body.native-navigation-active #motorcycleNavigationControls {
+      top: auto !important;
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+      max-height: 48vh;
+    }
+
+    body.native-navigation-active.navigation-guidance-active:not(.navigation-add-stop-active) #navigationSearchCard {
+      display: none;
+    }
+
+    body.native-navigation-active.navigation-guidance-active #navigationRoutePanel {
+      padding: 10px;
+    }
+
+    body.native-navigation-active.navigation-guidance-active #navigationNextTurn {
+      margin-top: 6px;
+      padding: 8px;
+    }
+
+    body.native-navigation-active #navigationCrewRiderDetails {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      top: 165px;
+      bottom: auto;
+    }
+
+    /* Native Google guidance layout */
+    body.native-navigation-active.navigation-guidance-active
+    #navigationCustomHeader {
+      top: calc(145px + env(safe-area-inset-top, 0px)) !important;
+      padding: 6px 12px;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationCustomHeader > div {
+      display: none;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationCustomHeader {
+      justify-content: flex-end;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationCrewPanel {
+      top: calc(195px + env(safe-area-inset-top, 0px)) !important;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationNextTurn {
+      display: none !important;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationCrewRiderDetails {
+      top: calc(285px + env(safe-area-inset-top, 0px));
+    }
+
     .tabular {
       font-variant-numeric: tabular-nums;
     }
@@ -255,6 +331,8 @@
           <div class="bg-white/[0.03] rounded-2xl p-2">
             <p class="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">To Base</p>
             <p id="distToBaseText" class="text-xs font-mono font-extrabold text-sky-400 mt-0.5 tabular">-- km</p>
+            <p id="baseDistanceSource"
+               class="text-[8px] text-zinc-500 leading-tight"></p>
           </div>
           <button onclick="resetTripStats()" class="tactile-btn bg-white/[0.05] hover:bg-white/10 rounded-2xl p-2 flex flex-col items-center justify-center">
             <p class="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Trip</p>
@@ -723,6 +801,11 @@
 </section>
 
 
+
+
+
+  </main>
+
 <!-- INDEPENDENT MOTORCYCLE NAVIGATION SCREEN -->
 <section id="motorcycleNavigationScreen"
   class="hidden fixed inset-0 z-[10000] bg-black">
@@ -731,7 +814,7 @@
     class="absolute inset-0"
     style="z-index:1;"></div>
 
-  <div class="absolute top-0 left-0 right-0 p-3 flex justify-between items-center"
+  <div id="navigationCustomHeader" class="absolute top-0 left-0 right-0 p-3 flex justify-between items-center"
     style="z-index:1100;">
     <div class="bg-black/85 backdrop-blur rounded-xl px-4 py-2">
       <p class="text-white text-sm font-black">🏍️ MOTORCYCLE NAVIGATION</p>
@@ -741,7 +824,7 @@
       class="bg-red-500 text-white rounded-full w-11 h-11 font-black text-xl">✕</button>
   </div>
 
-  <div class="absolute left-3 right-3 top-[4.5rem]"
+  <div id="navigationCrewPanel" class="absolute left-3 right-3 top-[4.5rem]"
     style="z-index:1050;">
     <div class="bg-black/75 backdrop-blur rounded-xl p-2 border border-white/10">
       <div class="flex items-center justify-between mb-2">
@@ -778,7 +861,7 @@
   <div id="motorcycleNavigationPanel"
     class="space-y-2">
 
-    <div class="bg-black/90 backdrop-blur rounded-2xl p-3 border border-white/10">
+    <div id="navigationSearchCard" class="bg-black/90 backdrop-blur rounded-2xl p-3 border border-white/10">
       <p class="text-xs font-black text-emerald-400 mb-2">
         🏍️ MOTORCYCLE NAVIGATION
       </p>
@@ -870,8 +953,6 @@
 </section>
 
 
-  </main>
-
   <!-- Floating Apple-Style Bottom Tab Bar -->
   <nav class="fixed bottom-4 inset-x-4 z-50 max-w-md mx-auto">
     <div class="glass-card rounded-full p-1.5 grid grid-cols-6 gap-1 shadow-2xl border border-white/15">
@@ -904,8 +985,8 @@
 
   <script>
     // ==================== STATE & CONSTANTS ====================
-    const BASE_LAT = 10.0631; // Dewheaven Cottage, Devikulam approx coords
-    const BASE_LON = 77.1225;
+    const BASE_LAT = 10.0660625; // Dewheaven Cottage, Google Maps coordinates
+    const BASE_LON = 77.1046875;
 
     let watchId = null;
     let wakeLock = null;
@@ -1235,70 +1316,166 @@ crewAlertedRiders.forEach(uid => {
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-   let lastRoadDistanceFetchAt = 0;
-   let lastRoadDistanceLat = null;
-   let lastRoadDistanceLon = null;
-   let roadDistanceBusy = false;
+    // ==================== BASE DISTANCE ====================
 
-    async function updateRoadDistanceToBase(latitude, longitude) {
-  const now = Date.now();
+    const BASE_DISTANCE_API =
+      'https://munnar-routes-proxy.munnar-ride.workers.dev/base-distance';
 
-  const movedKm = lastRoadDistanceLat === null
-    ? Infinity
-    : haversineKm(
-        lastRoadDistanceLat,
-        lastRoadDistanceLon,
-        latitude,
-        longitude
-      );
+    const GOOGLE_REFRESH_MS = 17 * 60 * 1000;
+    const OSRM_REFRESH_MS = 5 * 60 * 1000;
 
-  if (roadDistanceBusy) return;
+    let lastGoogleAttempt = 0;
+    let lastGoogleLat = null;
+    let lastGoogleLon = null;
+    let lastOsrmAttempt = 0;
+    let lastDistanceDisplayAt = 0;
+    let roadDistanceBusy = false;
 
-  // Refresh route every 2 minutes after at least 500m movement
-  if (
-    lastRoadDistanceFetchAt &&
-    (now - lastRoadDistanceFetchAt < 5000 || movedKm < 0.05)
-  ) {
-    return;
-  }
+    function displayBaseDistance(km, source) {
+      const element = document.getElementById('distToBaseText');
+      const label = document.getElementById('baseDistanceSource');
 
-  roadDistanceBusy = true;
-  lastRoadDistanceFetchAt = now;
-
-  try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${longitude},${latitude};${BASE_LON},${BASE_LAT}?overview=false&alternatives=true`;
-    
-    const response = await fetch(url);
-
-    if (!response.ok) {
-      throw new Error(`Routing service HTTP ${response.status}`);
+      element.textContent = `${km.toFixed(1)} km`;
+      label.textContent = source;
     }
 
-    const data = await response.json();
-    const routes = data.routes || [];
+    async function updateRoadDistanceToBase(
+      latitude, longitude, accuracy
+    ) {
+      if (
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        !Number.isFinite(accuracy) ||
+        accuracy > 50
+      ) return;
 
-console.log(
-  'OSRM alternative route distances:',
-  routes.map(route => (route.distance / 1000).toFixed(1) + ' km')
-);
+      const now = Date.now();
 
-const route = routes[0];
+      if (now - lastDistanceDisplayAt >= 5000) {
+        lastDistanceDisplayAt = now;
 
-    if (!route || typeof route.distance !== 'number') {
-      throw new Error('No driving route found');
-    }
+        const label = document.getElementById('baseDistanceSource');
 
-    document.getElementById('distToBaseText').textContent =
-      `${(route.distance / 1000).toFixed(1)} km`;
+        if (!label.textContent ||
+            label.textContent === 'Straight line') {
+          displayBaseDistance(
+            haversineKm(latitude, longitude, BASE_LAT, BASE_LON),
+            'Straight line'
+          );
+        }
+      }
 
-    lastRoadDistanceLat = latitude;
-    lastRoadDistanceLon = longitude;
+      if (roadDistanceBusy) return;
 
-  } catch (error) {
-    console.warn('Road distance update failed:', error);
-  } finally {
-    roadDistanceBusy = false;
-  }
+      const movedKm = lastGoogleLat === null
+        ? Infinity
+        : haversineKm(
+            lastGoogleLat, lastGoogleLon,
+            latitude, longitude
+          );
+
+      const googleDue =
+        crewAuth &&
+        now - lastGoogleAttempt >= GOOGLE_REFRESH_MS &&
+        movedKm >= 0.05;
+
+      const osrmDue =
+        now - lastOsrmAttempt >= OSRM_REFRESH_MS;
+
+      if (!googleDue && !osrmDue) return;
+
+      roadDistanceBusy = true;
+
+      try {
+        if (googleDue) {
+          lastGoogleAttempt = now;
+
+          try {
+            await ensureCrewToken();
+
+            const response = await fetch(BASE_DISTANCE_API, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${crewAuth.idToken}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ latitude, longitude }),
+              signal: AbortSignal.timeout(25000)
+            });
+
+            const data = await response.json();
+
+            if (
+              response.ok &&
+              Number.isFinite(data.distanceMeters) &&
+              data.distanceMeters >= 0
+            ) {
+              lastGoogleLat = latitude;
+              lastGoogleLon = longitude;
+              lastOsrmAttempt = Date.now();
+
+              displayBaseDistance(
+                data.distanceMeters / 1000,
+                'Google Maps'
+              );
+
+              return;
+            }
+
+            console.warn(
+              '[BASE DIST] Google unavailable:',
+              response.status,
+              data.error
+            );
+
+          } catch (error) {
+            console.warn('[BASE DIST] Google request failed');
+          }
+        }
+
+        if (Date.now() - lastOsrmAttempt >= OSRM_REFRESH_MS) {
+          lastOsrmAttempt = Date.now();
+
+          const url =
+            `https://router.project-osrm.org/route/v1/driving/` +
+            `${longitude},${latitude};${BASE_LON},${BASE_LAT}` +
+            `?overview=false&alternatives=false`;
+
+          const response = await fetch(url, {
+            signal: AbortSignal.timeout(15000)
+          });
+
+          if (!response.ok) {
+            throw new Error('OSRM unavailable');
+          }
+
+          const data = await response.json();
+          const distance = data.routes?.[0]?.distance;
+
+          if (!Number.isFinite(distance) || distance < 0) {
+            throw new Error('Invalid road distance');
+          }
+
+          displayBaseDistance(
+            distance / 1000,
+            'OSRM estimate'
+          );
+        }
+
+      } catch (error) {
+        const label = document.getElementById('baseDistanceSource');
+
+        if (label.textContent === 'Google Maps') {
+          label.textContent = 'Google Maps · last known';
+        } else if (label.textContent === 'OSRM estimate') {
+          label.textContent = 'OSRM · last known';
+        }
+
+        console.warn('[BASE DIST] Routing unavailable');
+
+      } finally {
+        roadDistanceBusy = false;
+      }
     }
 
     // ==================== SCREEN WAKE LOCK ====================
@@ -1536,6 +1713,11 @@ async function openMotorcycleNavigation() {
     try {
       await window.googleNavigation.showMap();
 
+      document.getElementById('motorcycleNavigationStatus').textContent =
+        Number.isFinite(currentLat) && Number.isFinite(currentLon)
+          ? 'GPS active · Google Maps ready'
+          : 'Google Maps ready · Waiting for GPS';
+
       if (window.rideNavigation) {
         window.rideNavigation.updateCrew(crewLastData?.riders || {});
       }
@@ -1589,6 +1771,8 @@ async function openMotorcycleNavigation() {
 }
 
 async function closeMotorcycleNavigation() {
+  window.rideNavigation?.cancelSearchSession?.();
+
   document.getElementById('motorcycleNavigationScreen')
     .classList.add('hidden');
 
@@ -1604,8 +1788,20 @@ async function closeMotorcycleNavigation() {
 }
 
 function updateMotorcycleNavigationPosition(lat, lon, heading) {
-  if (!motorcycleNavigationLeafletMap ||
-      !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+  if (document.body.classList.contains('native-navigation-active')) {
+    if (!window.rideNavigation?.getState()?.navigating) {
+      const status = document.getElementById('motorcycleNavigationStatus');
+
+      if (status && status.textContent.includes('Waiting for GPS')) {
+        status.textContent = 'GPS active · Google Maps ready';
+      }
+    }
+    return;
+  }
+
+  if (!motorcycleNavigationLeafletMap) return;
 
   const position = [lat, lon];
   const rotation = Number.isFinite(heading) ? heading : 0;
@@ -1872,7 +2068,7 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
         kmh > 5 ? 'In Motion · Telemetry Streaming' : 'Stationary · Satellite Lock Active';
 
       // Distance to Dewheaven Cottage Base
-      updateRoadDistanceToBase(latitude, longitude);
+      updateRoadDistanceToBase(latitude, longitude, accuracy);
 
       // Live elevation telemetry
       if (altitude !== null) {

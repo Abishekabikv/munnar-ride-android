@@ -3,6 +3,7 @@ package com.munnar.ridecompanion;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.RectF;
 import android.view.View;
 
 import androidx.core.content.ContextCompat;
@@ -27,6 +28,7 @@ import com.google.android.libraries.navigation.NavigationApi;
 import com.google.android.libraries.navigation.NavigationFragment;
 import com.google.android.libraries.navigation.Navigator;
 import com.google.android.libraries.navigation.RoutingOptions;
+import com.google.android.libraries.navigation.TimeAndDistance;
 import com.google.android.libraries.navigation.Waypoint;
 
 import org.json.JSONObject;
@@ -57,6 +59,75 @@ public class GoogleNavigationPlugin extends Plugin {
     private PluginCall pendingShowCall;
     private boolean voiceEnabled = true;
     private boolean mapReady = false;
+    private boolean routeReady = false;
+    private int remainingWaypoints = 0;
+    private boolean guidanceActive = false;
+
+    private final Navigator.RemainingTimeOrDistanceChangedListener
+        routeProgressListener = () -> publishRouteProgress();
+
+    private final Navigator.ArrivalListener arrivalListener = event -> {
+        if (!guidanceActive || remainingWaypoints <= 0) return;
+
+        remainingWaypoints--;
+
+        boolean completed = remainingWaypoints == 0;
+
+        if (completed) {
+            guidanceActive = false;
+            routeReady = false;
+
+            navigator.removeRemainingTimeOrDistanceChangedListener(
+                routeProgressListener
+            );
+
+            navigator.stopGuidance();
+            navigator.clearDestinations();
+
+            if (navigationFragment != null) {
+                navigationFragment.setHeaderEnabled(false);
+            }
+        } else {
+            navigator.continueToNextDestination();
+        }
+
+        JSObject data = new JSObject();
+        data.put("completed", completed);
+        data.put("remainingWaypoints", remainingWaypoints);
+
+        notifyListeners("destinationArrival", data);
+
+        if (!completed) {
+            publishRouteProgress();
+        }
+    };
+
+    private void publishRouteProgress() {
+        if (navigator == null || !routeReady) return;
+
+        try {
+            List<TimeAndDistance> estimates =
+                navigator.getTimeAndDistanceList();
+
+            if (estimates == null || estimates.isEmpty()) return;
+
+            TimeAndDistance total =
+                estimates.get(estimates.size() - 1);
+
+            JSObject data = new JSObject();
+            data.put("distanceMeters", total.getMeters());
+            data.put("durationSeconds", total.getSeconds());
+
+            notifyListeners("routeProgress", data);
+
+        } catch (Exception error) {
+            android.util.Log.w(
+                "GoogleNavigation",
+                "Route progress unavailable",
+                error
+            );
+        }
+    }
     private final Map<String, Marker> crewMarkers = new HashMap<>();
 
     @PluginMethod
@@ -166,6 +237,85 @@ public class GoogleNavigationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void updateTouchRegions(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (!(getBridge().getWebView() instanceof NavigationWebView)) {
+                    call.reject("Navigation WebView is unavailable.");
+                    return;
+                }
+
+                NavigationWebView webView =
+                    (NavigationWebView) getBridge().getWebView();
+
+                View container = getActivity().findViewById(
+                    R.id.native_navigation_container
+                );
+
+                if (container == null ||
+                        container.getVisibility() != View.VISIBLE) {
+                    call.resolve();
+                    return;
+                }
+
+                JSArray regions = call.getArray("regions");
+
+                double viewportWidth =
+                    call.getDouble("viewportWidth", 0.0);
+
+                if (regions == null || viewportWidth <= 0 ||
+                        webView.getWidth() <= 0) {
+                    call.reject("Invalid navigation touch regions.");
+                    return;
+                }
+
+                float scale =
+                    (float) (webView.getWidth() / viewportWidth);
+
+                List<RectF> rectangles = new ArrayList<>();
+
+                for (int i = 0; i < regions.length(); i++) {
+                    JSONObject region = regions.getJSONObject(i);
+
+                    rectangles.add(new RectF(
+                        (float) region.getDouble("left") * scale,
+                        (float) region.getDouble("top") * scale,
+                        (float) region.getDouble("right") * scale,
+                        (float) region.getDouble("bottom") * scale
+                    ));
+                }
+
+                webView.setControlRegions(rectangles);
+                webView.setNavigationTouchEnabled(true);
+
+                double bottomPadding =
+                    call.getDouble("bottomPadding", 0.0);
+
+                int paddingBottom = Math.max(
+                    0,
+                    Math.min(
+                        Math.round((float) bottomPadding * scale),
+                        webView.getHeight() / 2
+                    )
+                );
+
+                if (navigationFragment != null && mapReady) {
+                    navigationFragment.getMapAsync(map -> {
+                        if (container.getVisibility() == View.VISIBLE) {
+                            map.setPadding(0, 0, 0, paddingBottom);
+                        }
+                    });
+                }
+
+                call.resolve();
+
+            } catch (Exception error) {
+                call.reject("Unable to update touch regions.", error);
+            }
+        });
+    }
+
+    @PluginMethod
     public void hideMap(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             View container = getActivity().findViewById(
@@ -174,6 +324,11 @@ public class GoogleNavigationPlugin extends Plugin {
 
             if (container != null) {
                 container.setVisibility(View.GONE);
+            }
+
+            if (getBridge().getWebView() instanceof NavigationWebView) {
+                ((NavigationWebView) getBridge().getWebView())
+                    .setNavigationTouchEnabled(false);
             }
 
             getBridge().getWebView().setBackgroundColor(
@@ -222,6 +377,8 @@ public class GoogleNavigationPlugin extends Plugin {
             return;
         }
 
+        routeReady = false;
+
         RoutingOptions options = new RoutingOptions();
         options.travelMode(RoutingOptions.TravelMode.TWO_WHEELER);
 
@@ -231,20 +388,52 @@ public class GoogleNavigationPlugin extends Plugin {
             routeDescription -> getActivity().runOnUiThread(() -> {
                 if (routeDescription.getRouteStatus()
                         == Navigator.RouteStatus.OK) {
-                    applyAudioSettings();
-                    navigator.startGuidance();
+                    routeReady = true;
+                    remainingWaypoints = waypoints.size();
 
                     if (navigationFragment != null) {
-                        navigationFragment.getMapAsync(
-                            map -> map.followMyLocation(
-                                CameraPerspective.TILTED
-                            )
-                        );
+                        navigationFragment.getMapAsync(map -> {
+                            try {
+                                if (guidanceActive) {
+                                    map.followMyLocation(
+                                        CameraPerspective.TILTED
+                                    );
+                                } else {
+                                    map.showRouteOverview();
+                                }
+                            } catch (Exception error) {
+                                android.util.Log.w(
+                                    "GoogleNavigation",
+                                    "Route overview unavailable",
+                                    error
+                                );
+                            }
+                        });
                     }
 
                     JSObject result = new JSObject();
                     result.put("success", true);
                     result.put("destinationCount", waypoints.size());
+
+                    try {
+                        List<TimeAndDistance> estimates =
+                            navigator.getTimeAndDistanceList();
+
+                        if (estimates != null && !estimates.isEmpty()) {
+                            TimeAndDistance total =
+                                estimates.get(estimates.size() - 1);
+
+                            result.put("distanceMeters", total.getMeters());
+                            result.put("durationSeconds", total.getSeconds());
+                        }
+                    } catch (Exception error) {
+                        android.util.Log.w(
+                            "GoogleNavigation",
+                            "Route estimates unavailable",
+                            error
+                        );
+                    }
+
                     call.resolve(result);
                 } else {
                     call.reject(
@@ -356,18 +545,96 @@ public class GoogleNavigationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void startGuidance(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (navigator == null || !routeReady) {
+                    call.reject("Calculate a Google route first.");
+                    return;
+                }
+
+                applyAudioSettings();
+                navigator.removeRemainingTimeOrDistanceChangedListener(
+                    routeProgressListener
+                );
+
+                if (navigationFragment != null) {
+                    navigationFragment.setHeaderEnabled(true);
+                    navigationFragment.setEtaCardEnabled(false);
+                }
+
+                navigator.removeArrivalListener(arrivalListener);
+                navigator.addArrivalListener(arrivalListener);
+
+                guidanceActive = true;
+                navigator.startGuidance();
+
+                navigator.addRemainingTimeOrDistanceChangedListener(
+                    30,
+                    100,
+                    routeProgressListener
+                );
+
+                publishRouteProgress();
+
+                if (navigationFragment != null) {
+                    navigationFragment.getMapAsync(
+                        map -> map.followMyLocation(
+                            CameraPerspective.TILTED
+                        )
+                    );
+                }
+
+                call.resolve();
+
+            } catch (Exception error) {
+                call.reject("Unable to start Google guidance.", error);
+            }
+        });
+    }
+
+    @PluginMethod
     public void stopGuidance(PluginCall call) {
-        if (navigator != null) {
-            navigator.stopGuidance();
-        }
-        call.resolve();
+        getActivity().runOnUiThread(() -> {
+            try {
+                guidanceActive = false;
+
+                if (navigator != null) {
+                    navigator.removeArrivalListener(arrivalListener);
+
+                    navigator.removeRemainingTimeOrDistanceChangedListener(
+                        routeProgressListener
+                    );
+
+                    navigator.stopGuidance();
+
+                    if (navigationFragment != null) {
+                        navigationFragment.setHeaderEnabled(false);
+                    }
+                }
+                call.resolve();
+            } catch (Exception error) {
+                call.reject("Unable to stop navigation.", error);
+            }
+        });
     }
 
     @PluginMethod
     public void setMuted(PluginCall call) {
-        voiceEnabled = !call.getBoolean("muted", false);
-        applyAudioSettings();
-        call.resolve();
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (navigator == null) {
+                    call.reject("Navigation is not ready.");
+                    return;
+                }
+
+                voiceEnabled = !call.getBoolean("muted", false);
+                applyAudioSettings();
+                call.resolve();
+            } catch (Exception error) {
+                call.reject("Unable to change voice guidance.", error);
+            }
+        });
     }
 
     private void applyAudioSettings() {
@@ -386,12 +653,25 @@ public class GoogleNavigationPlugin extends Plugin {
 
     @PluginMethod
     public void recenter(PluginCall call) {
-        if (navigationFragment != null) {
-            navigationFragment.getMapAsync(
-                map -> map.followMyLocation(CameraPerspective.TILTED)
-            );
-        }
-        call.resolve();
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (navigationFragment == null || !mapReady) {
+                    call.reject("Navigation map is not ready.");
+                    return;
+                }
+
+                navigationFragment.getMapAsync(map -> {
+                    try {
+                        map.followMyLocation(CameraPerspective.TILTED);
+                        call.resolve();
+                    } catch (Exception error) {
+                        call.reject("Unable to recenter map.", error);
+                    }
+                });
+            } catch (Exception error) {
+                call.reject("Unable to access navigation map.", error);
+            }
+        });
     }
 
     private void resolvePending() {

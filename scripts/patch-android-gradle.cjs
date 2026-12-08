@@ -44,5 +44,12 @@ gradle = insertAfterOnce(
   'desugar_jdk_libs_nio:2.1.5'
 );
 
+gradle = insertAfterOnce(
+  gradle,
+  "    implementation project(':capacitor-android')\n",
+  "    implementation('com.google.android.libraries.places:places:6.1.0') {\n        exclude group: 'com.google.android.gms', module: 'play-services-maps'\n    }\n",
+  'com.google.android.libraries.places:places:6.1.0'
+);
+
 fs.writeFileSync(appGradle, gradle);
 console.log('Google Navigation SDK Gradle configuration installed.');

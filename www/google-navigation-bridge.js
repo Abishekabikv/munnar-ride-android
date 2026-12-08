@@ -14,15 +14,125 @@
     plugin = capacitor.registerPlugin('GoogleNavigation');
   }
 
+  let touchFrame = 0;
+  let touchObserver = null;
+  let touchActive = false;
+
+  function updateTouchRegions() {
+    if (!plugin || !touchActive) return;
+
+    cancelAnimationFrame(touchFrame);
+
+    touchFrame = requestAnimationFrame(() => {
+      if (!touchActive) return;
+
+      const screen = document.getElementById(
+        'motorcycleNavigationScreen'
+      );
+
+      if (!screen || screen.classList.contains('hidden')) return;
+
+      const elements = screen.querySelectorAll(
+        'button, input, #navigationSearchResults, ' +
+        '#navigationRoutePanel, #navigationCrewRiderDetails'
+      );
+
+      const regions = [];
+
+      elements.forEach(element => {
+        if (!element.getClientRects().length) return;
+
+        const rect = element.getBoundingClientRect();
+
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        regions.push({
+          left: Math.max(0, rect.left),
+          top: Math.max(0, rect.top),
+          right: Math.min(window.innerWidth, rect.right),
+          bottom: Math.min(window.innerHeight, rect.bottom)
+        });
+      });
+
+      const controls = document.getElementById(
+        'motorcycleNavigationControls'
+      );
+
+      const controlRect = controls?.getBoundingClientRect();
+
+      const bottomPadding = controlRect && controlRect.height > 0
+        ? Math.max(0, window.innerHeight - controlRect.top + 8)
+        : 0;
+
+      plugin.updateTouchRegions({
+        viewportWidth: window.innerWidth,
+        bottomPadding,
+        regions: regions
+      }).catch(error => {
+        console.error('[Navigation Touch]', error);
+      });
+    });
+  }
+
+  function startTouchTracking() {
+    stopTouchTracking();
+    touchActive = true;
+
+    const screen = document.getElementById(
+      'motorcycleNavigationScreen'
+    );
+
+    if (!screen) return;
+
+    touchObserver = new MutationObserver(updateTouchRegions);
+
+    touchObserver.observe(screen, {
+      attributes: true,
+      childList: true,
+      subtree: true
+    });
+
+    window.addEventListener('resize', updateTouchRegions);
+    screen.addEventListener('scroll', updateTouchRegions, true);
+
+    window.visualViewport?.addEventListener(
+      'resize', updateTouchRegions
+    );
+
+    updateTouchRegions();
+  }
+
+  function stopTouchTracking() {
+    touchActive = false;
+    cancelAnimationFrame(touchFrame);
+
+    if (touchObserver) {
+      touchObserver.disconnect();
+      touchObserver = null;
+    }
+
+    window.removeEventListener('resize', updateTouchRegions);
+
+    document.getElementById('motorcycleNavigationScreen')
+      ?.removeEventListener('scroll', updateTouchRegions, true);
+
+    window.visualViewport?.removeEventListener(
+      'resize', updateTouchRegions
+    );
+  }
+
   window.googleNavigation = {
     isAvailable: () => Boolean(plugin),
 
     showMap: async () => {
       if (!plugin) throw new Error('Native Google Navigation is unavailable.');
-      return plugin.showMap();
+      const result = await plugin.showMap();
+      startTouchTracking();
+      return result;
     },
 
     hideMap: async () => {
+      stopTouchTracking();
       if (plugin) return plugin.hideMap();
     },
 
@@ -34,6 +144,14 @@
           lon: Number(item.lon)
         }))
       });
+    },
+
+    startGuidance: async () => {
+      if (!plugin) {
+        throw new Error('Native Google Navigation is unavailable.');
+      }
+
+      return plugin.startGuidance();
     },
 
     stopGuidance: async () => {
@@ -52,11 +170,85 @@
       if (plugin) return plugin.updateCrewMarkers({ riders });
     },
 
+    onDestinationArrival: callback => {
+      if (!plugin) return null;
+      return plugin.addListener('destinationArrival', callback);
+    },
+
+    onRouteProgress: callback => {
+      if (!plugin) return null;
+      return plugin.addListener('routeProgress', callback);
+    },
+
     onCrewMarkerClick: callback => {
       if (!plugin) return null;
       return plugin.addListener('crewMarkerClick', event => {
         if (event && event.uid) callback(event.uid);
       });
+    }
+  };
+})();
+
+// Google Places native search bridge.
+(() => {
+  'use strict';
+
+  const capacitor = window.Capacitor;
+
+  const isNative = Boolean(
+    capacitor &&
+    typeof capacitor.isNativePlatform === 'function' &&
+    capacitor.isNativePlatform()
+  );
+
+  const placesPlugin =
+    isNative && typeof capacitor.registerPlugin === 'function'
+      ? capacitor.registerPlugin('GooglePlaces')
+      : null;
+
+  window.googlePlaces = {
+    isAvailable() {
+      return Boolean(
+        placesPlugin &&
+        capacitor.isPluginAvailable('GooglePlaces')
+      );
+    },
+
+    async autocomplete(query) {
+      if (!placesPlugin) {
+        throw new Error('Google Places is unavailable.');
+      }
+
+      const context =
+        window.getMotorcycleNavigationContext?.() || {};
+
+      const options = {
+        query: query.trim()
+      };
+
+      if (Number.isFinite(context.latitude) &&
+          Number.isFinite(context.longitude)) {
+        options.lat = context.latitude;
+        options.lon = context.longitude;
+      }
+
+      const response = await placesPlugin.autocomplete(options);
+
+      return response.results || [];
+    },
+
+    async fetchPlace(placeId) {
+      if (!placesPlugin) {
+        throw new Error('Google Places is unavailable.');
+      }
+
+      return placesPlugin.fetchPlace({ placeId });
+    },
+
+    async resetSession() {
+      if (placesPlugin) {
+        return placesPlugin.resetSession();
+      }
     }
   };
 })();

@@ -1,0 +1,29 @@
+{
+  "name": "munnar-routes-proxy",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "munnar-routes-quota",
+      "database_id": "77671c65-159c-4611-9d7f-f4dc6c1cf261"
+    }
+  ],
+  "vars": {
+    "BASE_LAT": "10.0660625",
+    "BASE_LON": "77.1046875",
+    "DAILY_RIDER_LIMIT": "30",
+    "DAILY_CREW_LIMIT": "180",
+    "MIN_REFRESH_SECONDS": "120",
+    "FIREBASE_PROJECT_ID": "munnar-ride-companion",
+    "FIREBASE_DB_URL": "https://munnar-ride-companion-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "CREW_GROUP": "munnar-ride-2026",
+    "MIN_MOVEMENT_METERS": "50"
+  },
+  "triggers": {
+    "crons": [
+      "30 18 * * *"
+    ]
+  }
+}

@@ -80,6 +80,10 @@
   }
 
   async function searchPlaces(query) {
+    if (window.googlePlaces?.isAvailable()) {
+      return window.googlePlaces.autocomplete(query);
+    }
+
     const elapsed = Date.now() - state.lastSearchAt;
 
     if (elapsed < 1100) {
@@ -136,15 +140,54 @@
 
       button.append(name, address);
 
-      button.addEventListener('click', () => {
-        addDestination({
-          lat: Number(place.lat),
-          lon: Number(place.lon),
-          name: place.name || place.display_name.split(',')[0],
-          address: place.display_name
-        });
-        container.classList.add('hidden');
-        $('navigationSearchInput').value = '';
+      button.addEventListener('click', async () => {
+        if (state.selectingPlace) return;
+
+        clearTimeout(searchTimer);
+        searchGeneration++;
+        state.searching = false;
+        $('navigationSearchButton').disabled = false;
+
+        const selectionGeneration = searchGeneration;
+        state.selectingPlace = true;
+        button.disabled = true;
+
+        try {
+          let coordinates = place;
+
+          if (place.placeId && window.googlePlaces?.isAvailable()) {
+            setStatus('Retrieving Google place coordinates...');
+            coordinates = await window.googlePlaces.fetchPlace(
+              place.placeId
+            );
+          }
+
+          const lat = Number(coordinates.lat);
+          const lon = Number(coordinates.lon);
+
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+            throw new Error('Invalid destination coordinates.');
+          }
+
+          if (selectionGeneration !== searchGeneration) return;
+
+          container.classList.add('hidden');
+          $('navigationSearchInput').value = '';
+
+          addDestination({
+            lat,
+            lon,
+            name: place.name || place.display_name.split(',')[0],
+            address: place.display_name
+          });
+
+        } catch (error) {
+          console.error('[Navigation] Place selection:', error);
+          setStatus(error.message || 'Unable to select destination.');
+        } finally {
+          state.selectingPlace = false;
+          button.disabled = false;
+        }
       });
 
       container.appendChild(button);
@@ -153,11 +196,25 @@
     container.classList.remove('hidden');
   }
 
+  let searchTimer = null;
+  let searchGeneration = 0;
+
   async function handleSearch() {
+    clearTimeout(searchTimer);
+
     const input = $('navigationSearchInput');
     const query = input.value.trim();
+    const generation = ++searchGeneration;
+    const nativePlaces = Boolean(window.googlePlaces?.isAvailable());
 
-    if (!query || state.searching) return;
+    if (state.selectingPlace) return;
+
+    if (!query || (nativePlaces && query.length < 3)) {
+      $('navigationSearchResults').classList.add('hidden');
+      $('navigationSearchButton').disabled = false;
+      state.searching = false;
+      return;
+    }
 
     state.searching = true;
     $('navigationSearchButton').disabled = true;
@@ -165,18 +222,83 @@
 
     try {
       const results = await searchPlaces(query);
+
+      if (generation !== searchGeneration ||
+          input.value.trim() !== query ||
+          state.selectingPlace) return;
+
       showSearchResults(results);
       setStatus(`${results.length} places found.`);
+
     } catch (error) {
+      if (generation !== searchGeneration) return;
+
       console.error('[Navigation] Place search:', error);
       setStatus(error.message || 'Place search failed.');
+
     } finally {
-      state.searching = false;
-      $('navigationSearchButton').disabled = false;
+      if (generation === searchGeneration) {
+        state.searching = false;
+        $('navigationSearchButton').disabled = false;
+      }
     }
   }
 
+  function cancelSearchSession() {
+    clearTimeout(searchTimer);
+    searchGeneration++;
+
+    state.searching = false;
+
+    $('navigationSearchInput').value = '';
+    $('navigationSearchInput').blur();
+    $('navigationSearchResults').replaceChildren();
+    $('navigationSearchResults').classList.add('hidden');
+    $('navigationSearchButton').disabled = false;
+
+    document.body.classList.remove(
+      'navigation-add-stop-active'
+    );
+
+    if (window.googlePlaces?.isAvailable()) {
+      window.googlePlaces.resetSession().catch(error => {
+        console.error('[Google Places] Session reset:', error);
+      });
+    }
+  }
+
+  function scheduleAutocomplete() {
+    if (!window.googlePlaces?.isAvailable()) return;
+
+    clearTimeout(searchTimer);
+    searchGeneration++;
+
+    const query = $('navigationSearchInput').value.trim();
+
+    $('navigationSearchResults').classList.add('hidden');
+    $('navigationSearchButton').disabled = false;
+    state.searching = false;
+
+    if (query.length < 3) {
+      if (!query.length) {
+        cancelSearchSession();
+      }
+
+      setStatus('Enter at least 3 characters.');
+      return;
+    }
+
+    setStatus('Searching Google Places...');
+
+    searchTimer = setTimeout(handleSearch, 500);
+  }
+
   function addDestination(destination) {
+    if (state.calculatingRoute) {
+      setStatus('Please wait for the current route calculation.');
+      return;
+    }
+
     if (!Number.isFinite(destination.lat) ||
         !Number.isFinite(destination.lon)) {
       setStatus('Invalid destination coordinates.');
@@ -184,6 +306,7 @@
     }
 
     state.destinations.push(destination);
+    document.body.classList.remove('navigation-add-stop-active');
     $('navigationRoutePanel').classList.remove('hidden');
     $('navigationStopCount').textContent =
       `${state.destinations.length} destination(s)`;
@@ -218,6 +341,69 @@
     }
 
     if (!state.destinations.length) return;
+
+    if (nativeMap) {
+      if (state.calculatingRoute) {
+        setStatus('Please wait for the current route calculation.');
+        return;
+      }
+
+      state.calculatingRoute = true;
+      state.activeRoute = null;
+
+      $('navigationStartButton').disabled = true;
+      $('navigationAddStopButton').disabled = true;
+
+      setStatus('Calculating Google two-wheeler route...');
+
+      try {
+        const result = await window.googleNavigation.setDestinations(
+          state.destinations
+        );
+
+        state.activeRoute = {
+          provider: 'google',
+          destinationCount: result.destinationCount
+        };
+
+        $('navigationRouteDistance').textContent =
+          Number.isFinite(result.distanceMeters) &&
+          result.distanceMeters >= 0
+            ? `${(result.distanceMeters / 1000).toFixed(1)} km`
+            : '-- km';
+
+        $('navigationRouteEta').textContent =
+          Number.isFinite(result.durationSeconds) &&
+          result.durationSeconds >= 0
+            ? formatDuration(result.durationSeconds)
+            : '--';
+
+        $('navigationInstruction').textContent =
+          state.navigating
+            ? 'Google navigation active.'
+            : 'Google route ready.';
+
+        $('navigationRemaining').textContent =
+          state.navigating
+            ? 'Remaining route updated.'
+            : 'Press START RIDE to begin guidance.';
+
+        setStatus('Google motorcycle route calculated successfully.');
+
+      } catch (error) {
+        console.error('[Google Navigation] Route calculation:', error);
+
+        setStatus(
+          error?.message || 'Google motorcycle route calculation failed.'
+        );
+      } finally {
+        state.calculatingRoute = false;
+        $('navigationStartButton').disabled = !state.activeRoute;
+        $('navigationAddStopButton').disabled = false;
+      }
+
+      return;
+    }
 
     setStatus('Calculating motorcycle route...');
 
@@ -346,7 +532,7 @@
     if (window.googleNavigation?.isAvailable()) {
       try {
         setStatus('Starting Google two-wheeler navigation...');
-        await window.googleNavigation.setDestinations(state.destinations);
+        await window.googleNavigation.startGuidance();
       } catch (error) {
         console.error('[Google Navigation] Guidance start failed:', error);
         setStatus(error?.message || 'Google Navigation could not start.');
@@ -355,6 +541,7 @@
     }
 
     state.navigating = true;
+    document.body.classList.add('navigation-guidance-active');
     state.lastInstruction = -1;
 
     $('navigationStartButton').classList.add('hidden');
@@ -375,6 +562,10 @@
     }
 
     state.navigating = false;
+    document.body.classList.remove(
+      'navigation-guidance-active',
+      'navigation-add-stop-active'
+    );
     $('navigationStartButton').classList.remove('hidden');
     $('navigationStopButton').classList.add('hidden');
     setStatus('Navigation stopped.');
@@ -683,10 +874,60 @@
 
   function initialize() {
     if (window.googleNavigation?.isAvailable()) {
+      window.googleNavigation.onDestinationArrival(data => {
+        const reached = state.destinations.shift();
+
+        $('navigationStopCount').textContent =
+          `${state.destinations.length} destination(s)`;
+
+        if (data.completed) {
+          state.navigating = false;
+          state.activeRoute = null;
+          state.destinations = [];
+
+          document.body.classList.remove(
+            'navigation-guidance-active',
+            'navigation-add-stop-active'
+          );
+
+          $('navigationRouteDistance').textContent = '0.0 km';
+          $('navigationRouteEta').textContent = 'Arrived';
+          $('navigationStartButton').classList.remove('hidden');
+          $('navigationStartButton').disabled = true;
+          $('navigationStopButton').classList.add('hidden');
+
+          setStatus('Destination reached. Ride completed!');
+        } else {
+          setStatus(
+            `Reached ${reached?.name || 'waypoint'}. Continuing to next stop.`
+          );
+        }
+      });
+
+      window.googleNavigation.onRouteProgress(data => {
+        if (Number.isFinite(data.distanceMeters) &&
+            data.distanceMeters >= 0) {
+          $('navigationRouteDistance').textContent =
+            `${(data.distanceMeters / 1000).toFixed(1)} km`;
+        }
+
+        if (Number.isFinite(data.durationSeconds) &&
+            data.durationSeconds >= 0) {
+          $('navigationRouteEta').textContent =
+            formatDuration(data.durationSeconds);
+        }
+      });
+    }
+
+    if (window.googleNavigation?.isAvailable()) {
       window.googleNavigation.onCrewMarkerClick(handleNativeCrewMarkerClick);
     }
 
     $('navigationSearchButton').addEventListener('click', handleSearch);
+
+    $('navigationSearchInput').addEventListener(
+      'input', scheduleAutocomplete
+    );
 
     $('navigationSearchInput').addEventListener('keydown', event => {
       if (event.key === 'Enter') handleSearch();
@@ -698,6 +939,7 @@
     $('navigationRecenterButton').addEventListener('click', recenter);
 
     $('navigationAddStopButton').addEventListener('click', () => {
+      document.body.classList.add('navigation-add-stop-active');
       $('navigationSearchInput').focus();
       setStatus('Search for the next stop.');
     });
@@ -706,6 +948,7 @@
 
   window.rideNavigation = {
     initialize,
+    cancelSearchSession,
     onPositionUpdate,
     calculateRoute,
     addDestination,

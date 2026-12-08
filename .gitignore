@@ -7,3 +7,8 @@ android/app/build/
 
 # Capacitor-generated Android project
 /android/
+
+# Cloudflare local files
+.wrangler/
+.dev.vars*
+.env*
