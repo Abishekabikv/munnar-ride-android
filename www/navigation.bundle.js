@@ -14,11 +14,16 @@
       navigating: false,
       voiceEnabled: true,
       following: true,
-      lastInstruction: -1
+      lastInstruction: -1,
+      // Independent navigation-screen crew tracking.
+      crewRiders: {},
+      crewMarkers: {},
+      crewFilter: "all",
+      selectedCrewUid: null
     };
     const $ = (id) => document.getElementById(id);
     function getContext() {
-      return typeof window.getRidingNavigationContext === "function" ? window.getRidingNavigationContext() : { latitude: null, longitude: null, map: null };
+      return typeof window.getMotorcycleNavigationContext === "function" ? window.getMotorcycleNavigationContext() : { latitude: null, longitude: null, heading: null, uid: null, map: null };
     }
     function setStatus(message) {
       const element = $("navigationSearchStatus");
@@ -257,7 +262,8 @@
       $("navigationStopButton").classList.add("hidden");
       setStatus("Navigation stopped.");
     }
-    function onPositionUpdate(lat, lon, accuracy) {
+    function onPositionUpdate(lat, lon, accuracy, heading) {
+      renderCrewMarkers();
       if (!state.navigating || !state.activeRoute) return;
       if (!Number.isFinite(accuracy) || accuracy > 40) return;
     }
@@ -277,7 +283,146 @@
       map.on("dragstart", () => {
         state.following = false;
       });
+      renderCrewMarkers();
     }
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const toRad = (value) => value * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 6371e3 * 2 * Math.atan2(
+        Math.sqrt(a),
+        Math.sqrt(1 - a)
+      );
+    }
+    function bearingBetween(lat1, lon1, lat2, lon2) {
+      const toRad = (value) => value * Math.PI / 180;
+      const toDeg = (value) => value * 180 / Math.PI;
+      const dLon = toRad(lon2 - lon1);
+      const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+    function showCrewRiderDetails(uid, rider, distance) {
+      state.selectedCrewUid = uid;
+      const panel = $("navigationCrewRiderDetails");
+      if (!panel) return;
+      $("navigationCrewRiderName").textContent = rider.name || "Crew rider";
+      const status = rider.status === "offline" || rider.updatedAt && Date.now() - Number(rider.updatedAt) > 6e4 ? "Offline / stale" : "Online";
+      const distanceText = Number.isFinite(distance) ? distance >= 1e3 ? `${(distance / 1e3).toFixed(2)} km away` : `${Math.round(distance)} m away` : "Distance unavailable";
+      $("navigationCrewRiderInfo").textContent = `${rider.role || "crew"} \xB7 ${status} \xB7 ${distanceText}`;
+      panel.classList.remove("hidden");
+    }
+    function renderCrewMarkers() {
+      const context = getContext();
+      const map = context.map;
+      if (!map || typeof L === "undefined") return;
+      const ownPositionValid = Number.isFinite(context.latitude) && Number.isFinite(context.longitude);
+      const visible = /* @__PURE__ */ new Set();
+      let visibleCount = 0;
+      Object.entries(state.crewRiders || {}).forEach(([uid, rider]) => {
+        if (!rider || uid === context.uid) return;
+        const lat = Number(rider.lat);
+        const lon = Number(rider.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+        const isLeader = String(rider.role || "").toLowerCase() === "leader";
+        if (state.crewFilter === "leader" && !isLeader) return;
+        let distance = null;
+        if (ownPositionValid) {
+          distance = haversineMeters(
+            context.latitude,
+            context.longitude,
+            lat,
+            lon
+          );
+        }
+        if (state.crewFilter === "ahead" || state.crewFilter === "behind") {
+          if (!ownPositionValid || !Number.isFinite(context.heading)) return;
+          const bearing = bearingBetween(
+            context.latitude,
+            context.longitude,
+            lat,
+            lon
+          );
+          const delta = (bearing - context.heading + 540) % 360 - 180;
+          const isAhead = Math.abs(delta) <= 90;
+          if (state.crewFilter === "ahead" && !isAhead) return;
+          if (state.crewFilter === "behind" && isAhead) return;
+        }
+        visible.add(uid);
+        visibleCount++;
+        const stale = rider.status === "offline" || rider.updatedAt && Date.now() - Number(rider.updatedAt) > 6e4;
+        const background = isLeader ? "#F59E0B" : "#2563EB";
+        const border = isLeader ? "#FDE68A" : "#BFDBFE";
+        const opacity = stale ? "0.5" : "1";
+        const icon = L.divIcon({
+          className: "navigation-crew-marker",
+          html: `<div style="
+          background:${background};border:2px solid ${border};
+          border-radius:18px;padding:5px 8px;
+          color:white;font-size:17px;white-space:nowrap;
+          box-shadow:0 2px 8px #0009;opacity:${opacity};
+        ">\u{1F3CD}\uFE0F <span style="font-size:10px;font-weight:bold">
+          ${isLeader ? "LEADER" : "CREW"}
+        </span></div>`,
+          iconSize: [82, 34],
+          iconAnchor: [41, 17]
+        });
+        let marker = state.crewMarkers[uid];
+        if (!marker) {
+          marker = L.marker([lat, lon], {
+            icon,
+            title: rider.name || "Crew rider"
+          }).addTo(map);
+          marker.on("click", () => {
+            const current = state.crewRiders[uid];
+            if (!current) return;
+            const currentContext = getContext();
+            const d = Number.isFinite(currentContext.latitude) && Number.isFinite(currentContext.longitude) ? haversineMeters(
+              currentContext.latitude,
+              currentContext.longitude,
+              Number(current.lat),
+              Number(current.lon)
+            ) : null;
+            showCrewRiderDetails(uid, current, d);
+          });
+          state.crewMarkers[uid] = marker;
+        } else {
+          marker.setLatLng([lat, lon]);
+          marker.setIcon(icon);
+        }
+      });
+      Object.keys(state.crewMarkers).forEach((uid) => {
+        if (!visible.has(uid)) {
+          map.removeLayer(state.crewMarkers[uid]);
+          delete state.crewMarkers[uid];
+        }
+      });
+      if ($("navigationCrewCount")) {
+        $("navigationCrewCount").textContent = `${visibleCount} RIDERS`;
+      }
+      if ($("navigationCrewStatus")) {
+        $("navigationCrewStatus").textContent = state.crewFilter === "ahead" || state.crewFilter === "behind" ? Number.isFinite(context.heading) ? "Direction based on your GPS heading" : "Heading unavailable \u2014 move to get GPS direction" : "Leader highlighted \xB7 Tap a rider for details";
+      }
+    }
+    function updateCrew(riders) {
+      state.crewRiders = riders && typeof riders === "object" ? riders : {};
+      renderCrewMarkers();
+    }
+    function setCrewFilter(filter) {
+      if (!["all", "leader", "ahead", "behind"].includes(filter)) return;
+      state.crewFilter = filter;
+      document.querySelectorAll("[data-crew-filter]").forEach((button) => {
+        const active = button.dataset.crewFilter === filter;
+        button.classList.toggle("bg-emerald-500", active);
+        button.classList.toggle("text-black", active);
+        button.classList.toggle("bg-zinc-800", !active);
+      });
+      const details = $("navigationCrewRiderDetails");
+      if (details) details.classList.add("hidden");
+      renderCrewMarkers();
+    }
+    window.setNavigationCrewFilter = setCrewFilter;
     function initialize() {
       $("navigationSearchButton").addEventListener("click", handleSearch);
       $("navigationSearchInput").addEventListener("keydown", (event) => {
@@ -300,6 +445,8 @@
       stopNavigation,
       shouldFollow: () => state.following,
       onMapReady,
+      updateCrew,
+      setCrewFilter,
       getState: () => state
     };
     if (document.readyState === "loading") {

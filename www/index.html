@@ -156,10 +156,10 @@
         </button>
       </div>
 
-      <!-- Full Screen Riding Map Button -->
-      <button onclick="openRidingMap()"
-      class="tactile-btn w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-sky-500/15 border border-sky-400/20 text-sky-300 font-extrabold text-sm">
-      🗺️ Open Full-Screen Riding Map
+      <!-- Motorcycle Navigation Button -->
+      <button onclick="openMotorcycleNavigation()"
+      class="tactile-btn w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/20 text-emerald-300 font-extrabold text-sm">
+      🧭 NAVIGATE
       <span class="text-xs">↗</span>
       </button>
 
@@ -683,10 +683,87 @@
     </button>
   </div>
 
-  <!-- MOTORCYCLE NAVIGATION PANEL -->
-  <div id="motorcycleNavigationPanel"
-    class="absolute left-3 right-3 top-20 space-y-2"
+  <!-- Floating ride statistics -->
+  <div class="absolute bottom-6 left-3 right-3 grid grid-cols-3 gap-2"
     style="z-index:1000;">
+
+    <div class="bg-black/85 backdrop-blur rounded-2xl p-3 text-center">
+      <p class="text-[10px] text-zinc-400">SPEED</p>
+      <p id="ridingMapSpeed"
+        class="text-xl font-black text-emerald-400">0 km/h</p>
+    </div>
+
+    <div class="bg-black/85 backdrop-blur rounded-2xl p-3 text-center">
+      <p class="text-[10px] text-zinc-400">TRIP DIST</p>
+      <p id="ridingMapDistance"
+        class="text-xl font-black text-white">0.0 km</p>
+    </div>
+
+    <div class="bg-black/85 backdrop-blur rounded-2xl p-3 text-center">
+      <p class="text-[10px] text-zinc-400">MAX SPEED</p>
+      <p id="ridingMapMaxSpeed"
+        class="text-xl font-black text-amber-400">0 km/h</p>
+    </div>
+
+  </div>
+
+</section>
+
+
+<!-- INDEPENDENT MOTORCYCLE NAVIGATION SCREEN -->
+<section id="motorcycleNavigationScreen"
+  class="hidden fixed inset-0 z-[10000] bg-black">
+
+  <div id="motorcycleNavigationMap"
+    class="absolute inset-0"
+    style="z-index:1;"></div>
+
+  <div class="absolute top-0 left-0 right-0 p-3 flex justify-between items-center"
+    style="z-index:1100;">
+    <div class="bg-black/85 backdrop-blur rounded-xl px-4 py-2">
+      <p class="text-white text-sm font-black">🏍️ MOTORCYCLE NAVIGATION</p>
+      <p id="motorcycleNavigationStatus" class="text-emerald-400 text-xs">Waiting for GPS</p>
+    </div>
+    <button onclick="closeMotorcycleNavigation()"
+      class="bg-red-500 text-white rounded-full w-11 h-11 font-black text-xl">✕</button>
+  </div>
+
+  <div class="absolute left-3 right-3 top-[4.5rem]"
+    style="z-index:1050;">
+    <div class="bg-black/75 backdrop-blur rounded-xl p-2 border border-white/10">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs text-white font-black">CREW TRACKING</span>
+        <span id="navigationCrewCount" class="text-[11px] text-emerald-400">0 riders</span>
+      </div>
+      <div class="grid grid-cols-4 gap-1">
+        <button data-crew-filter="all" onclick="setNavigationCrewFilter('all')"
+          class="navigation-crew-filter rounded-lg bg-emerald-500 text-black py-2 text-[10px] font-black">ALL</button>
+        <button data-crew-filter="leader" onclick="setNavigationCrewFilter('leader')"
+          class="navigation-crew-filter rounded-lg bg-zinc-700 text-white py-2 text-[10px] font-black">LEADER</button>
+        <button data-crew-filter="ahead" onclick="setNavigationCrewFilter('ahead')"
+          class="navigation-crew-filter rounded-lg bg-zinc-700 text-white py-2 text-[10px] font-black">AHEAD</button>
+        <button data-crew-filter="behind" onclick="setNavigationCrewFilter('behind')"
+          class="navigation-crew-filter rounded-lg bg-zinc-700 text-white py-2 text-[10px] font-black">BEHIND</button>
+      </div>
+      <p id="navigationCrewStatus" class="text-[10px] text-zinc-400 mt-2">Waiting for crew locations.</p>
+    </div>
+  </div>
+
+  <div class="absolute left-3 right-3 bottom-4"
+    style="z-index:1050;">
+    <div id="navigationCrewRiderDetails"
+      class="hidden mb-2 bg-black/90 backdrop-blur rounded-xl border border-emerald-500/30 p-3 text-white">
+      <p id="navigationCrewRiderName" class="font-black text-sm"></p>
+      <p id="navigationCrewRiderInfo" class="text-xs text-zinc-300 mt-1"></p>
+    </div>
+  </div>
+
+  <div id="motorcycleNavigationControls"
+    class="absolute left-3 right-3 top-32 bottom-20 overflow-y-auto space-y-2"
+    style="z-index:1000; overscroll-behavior:contain;">
+    <!-- MOTORCYCLE NAVIGATION PANEL -->
+  <div id="motorcycleNavigationPanel"
+    class="space-y-2">
 
     <div class="bg-black/90 backdrop-blur rounded-2xl p-3 border border-white/10">
       <p class="text-xs font-black text-emerald-400 mb-2">
@@ -776,32 +853,9 @@
       </button>
     </div>
   </div>
-
-  <!-- Floating ride statistics -->
-  <div class="absolute bottom-6 left-3 right-3 grid grid-cols-3 gap-2"
-    style="z-index:1000;">
-
-    <div class="bg-black/85 backdrop-blur rounded-2xl p-3 text-center">
-      <p class="text-[10px] text-zinc-400">SPEED</p>
-      <p id="ridingMapSpeed"
-        class="text-xl font-black text-emerald-400">0 km/h</p>
-    </div>
-
-    <div class="bg-black/85 backdrop-blur rounded-2xl p-3 text-center">
-      <p class="text-[10px] text-zinc-400">TRIP DIST</p>
-      <p id="ridingMapDistance"
-        class="text-xl font-black text-white">0.0 km</p>
-    </div>
-
-    <div class="bg-black/85 backdrop-blur rounded-2xl p-3 text-center">
-      <p class="text-[10px] text-zinc-400">MAX SPEED</p>
-      <p id="ridingMapMaxSpeed"
-        class="text-xl font-black text-amber-400">0 km/h</p>
-    </div>
-
   </div>
-
 </section>
+
 
   </main>
 
@@ -844,6 +898,12 @@
     let wakeLock = null;
     let currentLat = null;
     let currentLon = null;
+    let currentHeading = null;
+
+    // Independent motorcycle navigation map state.
+    let motorcycleNavigationLeafletMap = null;
+    let motorcycleNavigationLocationMarker = null;
+
     let prevLat = null;
     let prevLon = null;
     let tripDistanceKm = Number(
@@ -1444,6 +1504,99 @@ window.getRidingNavigationContext = () => ({
 
 let ridingLocationMarker = null;
 
+window.getMotorcycleNavigationContext = () => ({
+  latitude: currentLat,
+  longitude: currentLon,
+  heading: currentHeading,
+  uid: crewAuth?.uid || null,
+  map: motorcycleNavigationLeafletMap
+});
+
+function openMotorcycleNavigation() {
+  const screen = document.getElementById('motorcycleNavigationScreen');
+  screen.classList.remove('hidden');
+
+  if (typeof L === 'undefined') {
+    showToast('Map library unavailable', 'error');
+    screen.classList.add('hidden');
+    return;
+  }
+
+  if (!motorcycleNavigationLeafletMap) {
+    motorcycleNavigationLeafletMap = L.map('motorcycleNavigationMap', {
+      zoomControl: false
+    }).setView(
+      [currentLat ?? 10.0889, currentLon ?? 77.0595],
+      17
+    );
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(motorcycleNavigationLeafletMap);
+
+    L.control.zoom({ position: 'bottomright' })
+      .addTo(motorcycleNavigationLeafletMap);
+  }
+
+  if (window.rideNavigation) {
+    window.rideNavigation.onMapReady(motorcycleNavigationLeafletMap);
+    window.rideNavigation.updateCrew(crewLastData?.riders || {});
+  }
+
+  setTimeout(() => {
+    motorcycleNavigationLeafletMap.invalidateSize();
+
+    if (currentLat !== null && currentLon !== null) {
+      updateMotorcycleNavigationPosition(
+        currentLat, currentLon, currentHeading
+      );
+    }
+  }, 300);
+}
+
+function closeMotorcycleNavigation() {
+  document.getElementById('motorcycleNavigationScreen')
+    .classList.add('hidden');
+}
+
+function updateMotorcycleNavigationPosition(lat, lon, heading) {
+  if (!motorcycleNavigationLeafletMap ||
+      !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+  const position = [lat, lon];
+  const rotation = Number.isFinite(heading) ? heading : 0;
+
+  const icon = L.divIcon({
+    className: 'motorcycle-navigation-location',
+    html: `<div style="
+      width:42px;height:42px;display:flex;align-items:center;
+      justify-content:center;font-size:34px;
+      filter:drop-shadow(0 2px 5px #000);
+      transform:rotate(${rotation}deg);
+    ">▲</div>`,
+    iconSize: [42, 42],
+    iconAnchor: [21, 21]
+  });
+
+  if (!motorcycleNavigationLocationMarker) {
+    motorcycleNavigationLocationMarker = L.marker(position, {
+      icon,
+      zIndexOffset: 2000
+    }).addTo(motorcycleNavigationLeafletMap);
+  } else {
+    motorcycleNavigationLocationMarker.setLatLng(position);
+    motorcycleNavigationLocationMarker.setIcon(icon);
+  }
+
+  if (window.rideNavigation?.shouldFollow?.()) {
+    motorcycleNavigationLeafletMap.setView(
+      position, motorcycleNavigationLeafletMap.getZoom(),
+      { animate: false }
+    );
+  }
+}
+
 function openRidingMap() {
   const screen = document.getElementById('ridingMapScreen');
   screen.classList.remove('hidden');
@@ -1468,11 +1621,6 @@ function openRidingMap() {
     }).addTo(ridingLeafletMap);
 
     L.control.zoom({ position: 'topright' }).addTo(ridingLeafletMap);
-  }
-
-  // Notify navigation after the Leaflet map exists.
-  if (window.rideNavigation) {
-    window.rideNavigation.onMapReady(ridingLeafletMap);
   }
 
   setTimeout(() => {
@@ -1539,16 +1687,10 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
     }));
   }
 
-  // Follow the rider unless navigation has manual map-follow disabled.
-  const shouldFollow = !window.rideNavigation ||
-    typeof window.rideNavigation.shouldFollow !== 'function' ||
-    window.rideNavigation.shouldFollow();
-
-  if (shouldFollow) {
-    ridingLeafletMap.setView(position, ridingLeafletMap.getZoom(), {
-      animate: false
-    });
-  }
+  // Existing riding map follows GPS independently of navigation.
+  ridingLeafletMap.setView(position, ridingLeafletMap.getZoom(), {
+    animate: false
+  });
 
   document.getElementById('ridingMapStatus').textContent =
     'GPS tracking active';
@@ -1641,8 +1783,9 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
 }
       currentLat = latitude;
       currentLon = longitude;
+      currentHeading = heading;
 
-      // Update full-screen riding map
+      // Update existing full-screen riding map
       updateRidingMapPosition(
       latitude,
       longitude,
@@ -1650,12 +1793,16 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
       speed
     );
 
+      // Update the independent motorcycle navigation map.
+      updateMotorcycleNavigationPosition(latitude, longitude, heading);
+
       // Send live GPS fixes to motorcycle navigation.
       if (window.rideNavigation) {
         window.rideNavigation.onPositionUpdate(
           latitude,
           longitude,
-          accuracy
+          accuracy,
+          heading
         );
       }
   
@@ -2335,6 +2482,12 @@ async function crewDbRequest(path, method = 'GET', body = undefined) {
         await crewDbRequest(`groups/${encodeURIComponent(crewAuth.group)}/riders/${encodeURIComponent(crewAuth.uid)}`, 'PATCH', rider);
         const data = await crewDbRequest(`groups/${encodeURIComponent(crewAuth.group)}`, 'GET');
         crewLastData = data || {};
+
+        // Share existing Firebase crew locations with motorcycle navigation.
+        if (window.rideNavigation) {
+          window.rideNavigation.updateCrew(crewLastData.riders || {});
+        }
+
         if (crewLeafletMap) {
              renderCrewMap(crewLastData.riders || {});
         }
