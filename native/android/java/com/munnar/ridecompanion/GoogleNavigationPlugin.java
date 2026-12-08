@@ -399,7 +399,7 @@ public class GoogleNavigationPlugin extends Plugin {
                                         CameraPerspective.TILTED
                                     );
                                 } else {
-                                    map.showRouteOverview();
+                                    navigationFragment.showRouteOverview();
                                 }
                             } catch (Exception error) {
                                 android.util.Log.w(
