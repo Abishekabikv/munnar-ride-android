@@ -1,4 +1,3 @@
-
 name: Build Munnar Ride Companion APK
 
 on:
@@ -26,14 +25,43 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Install dependencies and build APK
+      - name: Install dependencies and create Android project
+        run: |
+          if [ -f munnar-ride-android/package.json ]; then
+            cd munnar-ride-android
+          fi
+          npm install
+          npm run android:setup
+
+      - name: Configure persistent Android signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -f munnar-ride-android/package.json ]; then
             cd munnar-ride-android
           fi
 
-          npm install
-          npm run android:setup
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          mkdir -p android/app
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/munnar-ride-upload.jks
+
+          cat > android/keystore.properties <<EOF_PROPERTIES
+          storeFile=app/munnar-ride-upload.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF_PROPERTIES
+
+          node scripts/patch-android-signing.cjs
+
+      - name: Build APK
+        run: |
+          if [ -f munnar-ride-android/package.json ]; then
+            cd munnar-ride-android
+          fi
           npm run android:build
 
       - name: Upload APK
@@ -44,4 +72,3 @@ jobs:
             munnar-ride-android/android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          
