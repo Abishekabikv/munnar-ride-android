@@ -195,8 +195,10 @@
           throw new Error(`Routing service error (${response.status})`);
         }
         const data = await response.json();
-        if (data.status !== 0 || !data.trip || !data.trip.legs) {
-          throw new Error(data.status_message || "No motorcycle route found.");
+        if (!data.trip || data.trip.status !== 0 || !Array.isArray(data.trip.legs) || !data.trip.legs.length) {
+          const errorMessage = data.trip && data.trip.status_message || data.status_message || "No motorcycle route found.";
+          console.error("Valhalla motorcycle routing error:", data);
+          throw new Error(errorMessage);
         }
         const points = decodePolyline6(data.trip.legs.map((leg) => leg.shape).filter(Boolean)[0] || "");
         if (!points.length) {
