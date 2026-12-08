@@ -4,9 +4,9 @@
   "private": true,
   "description": "Android app wrapper for Munnar Ride Companion, preserving the existing web UI.",
   "scripts": {
-    "android:setup": "npx cap add android && node scripts/patch-android-manifest.cjs && npm run android:bundle && npx cap sync android",
-    "android:bundle": "esbuild crew-notifications.js --bundle --format=iife --platform=browser --outfile=www/crew-notifications.bundle.js && esbuild www/navigation.js --bundle --format=iife --platform=browser --outfile=www/navigation.bundle.js",
-    "android:sync": "node scripts/patch-android-manifest.cjs && npm run android:bundle && npx cap sync android",
+    "android:setup": "npx cap add android && npm run android:bundle && npx cap sync android && node scripts/patch-android-gradle.cjs && node scripts/patch-android-manifest.cjs && node scripts/patch-android-native.cjs",
+    "android:bundle": "esbuild crew-notifications.js --bundle --format=iife --platform=browser --outfile=www/crew-notifications.bundle.js && esbuild www/navigation.js --bundle --format=iife --platform=browser --outfile=www/navigation.bundle.js && esbuild www/google-navigation-bridge.js --bundle --format=iife --platform=browser --outfile=www/google-navigation-bridge.bundle.js",
+    "android:sync": "npm run android:bundle && npx cap sync android && node scripts/patch-android-gradle.cjs && node scripts/patch-android-manifest.cjs && node scripts/patch-android-native.cjs",
     "android:open": "npx cap open android",
     "android:build": "cd android && ./gradlew assembleDebug"
   },

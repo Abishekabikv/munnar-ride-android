@@ -47,6 +47,19 @@
         radial-gradient(circle at 85% 0%, rgba(16, 185, 129, 0.09) 0%, transparent 45%),
         radial-gradient(circle at 10% 30%, rgba(56, 189, 248, 0.06) 0%, transparent 45%);
     }
+
+    body.native-navigation-active {
+      background: transparent !important;
+      background-image: none !important;
+    }
+
+    body.native-navigation-active #motorcycleNavigationScreen {
+      background: transparent !important;
+    }
+
+    body.native-navigation-active #motorcycleNavigationMap {
+      display: none !important;
+    }
     .tabular {
       font-variant-numeric: tabular-nums;
     }
@@ -1512,10 +1525,30 @@ window.getMotorcycleNavigationContext = () => ({
   map: motorcycleNavigationLeafletMap
 });
 
-function openMotorcycleNavigation() {
+async function openMotorcycleNavigation() {
   const screen = document.getElementById('motorcycleNavigationScreen');
   screen.classList.remove('hidden');
 
+  // Android: show the native Google Navigation map behind the existing UI.
+  if (window.googleNavigation?.isAvailable()) {
+    document.body.classList.add('native-navigation-active');
+
+    try {
+      await window.googleNavigation.showMap();
+
+      if (window.rideNavigation) {
+        window.rideNavigation.updateCrew(crewLastData?.riders || {});
+      }
+    } catch (error) {
+      console.error('[Google Navigation] Map initialization failed:', error);
+      document.body.classList.remove('native-navigation-active');
+      screen.classList.add('hidden');
+      showToast(error?.message || 'Google Navigation could not start.', 'error');
+    }
+    return;
+  }
+
+  // Browser fallback: retain the existing Leaflet map.
   if (typeof L === 'undefined') {
     showToast('Map library unavailable', 'error');
     screen.classList.add('hidden');
@@ -1555,9 +1588,19 @@ function openMotorcycleNavigation() {
   }, 300);
 }
 
-function closeMotorcycleNavigation() {
+async function closeMotorcycleNavigation() {
   document.getElementById('motorcycleNavigationScreen')
     .classList.add('hidden');
+
+  if (window.googleNavigation?.isAvailable()) {
+    try {
+      await window.googleNavigation.hideMap();
+    } catch (error) {
+      console.error('[Google Navigation] Map close failed:', error);
+    }
+  }
+
+  document.body.classList.remove('native-navigation-active');
 }
 
 function updateMotorcycleNavigationPosition(lat, lon, heading) {
@@ -2832,5 +2875,6 @@ async function rejectCrewRequest(uid) {
   </script>
   <script src="./crew-notifications.bundle.js"></script>
   <script src="./navigation.bundle.js"></script>
+  <script src="./google-navigation-bridge.bundle.js"></script>
 </body>
 </html>

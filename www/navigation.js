@@ -208,7 +208,10 @@
   async function calculateRoute() {
     const map = getContext().map;
 
-    if (!map || !Number.isFinite(getContext().latitude) ||
+    const nativeMap = Boolean(window.googleNavigation?.isAvailable());
+
+    if ((!map && !nativeMap) ||
+        !Number.isFinite(getContext().latitude) ||
         !Number.isFinite(getContext().longitude)) {
       setStatus('Waiting for a valid GPS location before routing.');
       return;
@@ -276,19 +279,21 @@
 
       clearRouteLayers();
 
-      state.routeLayer = L.polyline(points, {
-        color: '#10b981',
-        weight: 6,
-        opacity: 0.9
-      }).addTo(map);
+      if (map) {
+        state.routeLayer = L.polyline(points, {
+          color: '#10b981',
+          weight: 6,
+          opacity: 0.9
+        }).addTo(map);
 
-      state.destinations.forEach(destination => {
-        const marker = L.marker([destination.lat, destination.lon])
-          .addTo(map)
-          .bindPopup(destination.name);
+        state.destinations.forEach(destination => {
+          const marker = L.marker([destination.lat, destination.lon])
+            .addTo(map)
+            .bindPopup(destination.name);
 
-        state.destinationMarkers.push(marker);
-      });
+          state.destinationMarkers.push(marker);
+        });
+      }
 
       state.activeRoute = data.trip;
 
@@ -301,11 +306,13 @@
       $('navigationRouteEta').textContent =
         formatDuration(duration);
 
-      map.fitBounds(state.routeLayer.getBounds(), {
-        padding: [35, 35]
-      });
+      if (map && state.routeLayer) {
+        map.fitBounds(state.routeLayer.getBounds(), {
+          padding: [35, 35]
+        });
+      }
 
-      setStatus('Motorcycle route calculated successfully.');
+      setStatus('Motorcycle route preview calculated successfully.');
 
       updateInstructionDisplay();
     } catch (error) {
@@ -330,10 +337,21 @@
     }
   }
 
-  function startNavigation() {
-    if (!state.activeRoute) {
+  async function startNavigation() {
+    if (!state.activeRoute || !state.destinations.length) {
       setStatus('Calculate a route before starting navigation.');
       return;
+    }
+
+    if (window.googleNavigation?.isAvailable()) {
+      try {
+        setStatus('Starting Google two-wheeler navigation...');
+        await window.googleNavigation.setDestinations(state.destinations);
+      } catch (error) {
+        console.error('[Google Navigation] Guidance start failed:', error);
+        setStatus(error?.message || 'Google Navigation could not start.');
+        return;
+      }
     }
 
     state.navigating = true;
@@ -342,10 +360,20 @@
     $('navigationStartButton').classList.add('hidden');
     $('navigationStopButton').classList.remove('hidden');
 
-    setStatus('Navigation started. Waiting for GPS progress.');
+    setStatus(window.googleNavigation?.isAvailable()
+      ? 'Google motorcycle navigation started.'
+      : 'Navigation started. Waiting for GPS progress.');
   }
 
-  function stopNavigation() {
+  async function stopNavigation() {
+    if (window.googleNavigation?.isAvailable()) {
+      try {
+        await window.googleNavigation.stopGuidance();
+      } catch (error) {
+        console.error('[Google Navigation] Stop guidance failed:', error);
+      }
+    }
+
     state.navigating = false;
     $('navigationStartButton').classList.remove('hidden');
     $('navigationStopButton').classList.add('hidden');
@@ -362,18 +390,38 @@
     // Live route progress and off-route recalculation will be added next.
   }
 
-  function toggleVoice() {
+  async function toggleVoice() {
     state.voiceEnabled = !state.voiceEnabled;
     $('navigationVoiceButton').textContent =
       state.voiceEnabled ? '🔊 VOICE ON' : '🔇 VOICE OFF';
+
+    if (window.googleNavigation?.isAvailable()) {
+      try {
+        await window.googleNavigation.setMuted(!state.voiceEnabled);
+      } catch (error) {
+        console.error('[Google Navigation] Voice setting failed:', error);
+        setStatus('Could not update navigation voice setting.');
+      }
+    }
   }
 
-  function recenter() {
+  async function recenter() {
     const map = getContext().map;
+
+    state.following = true;
+
+    if (window.googleNavigation?.isAvailable()) {
+      try {
+        await window.googleNavigation.recenter();
+      } catch (error) {
+        console.error('[Google Navigation] Recenter failed:', error);
+      }
+      return;
+    }
+
     if (!map || !Number.isFinite(getContext().latitude) ||
         !Number.isFinite(getContext().longitude)) return;
 
-    state.following = true;
     map.setView([getContext().latitude, getContext().longitude], 17);
   }
 
@@ -444,8 +492,11 @@
   function renderCrewMarkers() {
     const context = getContext();
     const map = context.map;
+    const nativeMap = Boolean(window.googleNavigation?.isAvailable());
 
-    if (!map || typeof L === 'undefined') return;
+    if (!nativeMap && (!map || typeof L === 'undefined')) return;
+
+    const nativeMarkers = [];
 
     const ownPositionValid =
       Number.isFinite(context.latitude) &&
@@ -495,6 +546,18 @@
       const stale = rider.status === 'offline' ||
         (rider.updatedAt &&
          Date.now() - Number(rider.updatedAt) > 60000);
+
+      if (nativeMap) {
+        nativeMarkers.push({
+          uid,
+          lat,
+          lon,
+          name: rider.name || 'Crew rider',
+          leader: isLeader,
+          stale: Boolean(stale)
+        });
+        return;
+      }
 
       const background = isLeader ? '#F59E0B' : '#2563EB';
       const border = isLeader ? '#FDE68A' : '#BFDBFE';
@@ -547,12 +610,19 @@
       }
     });
 
-    Object.keys(state.crewMarkers).forEach(uid => {
-      if (!visible.has(uid)) {
-        map.removeLayer(state.crewMarkers[uid]);
-        delete state.crewMarkers[uid];
-      }
-    });
+    if (nativeMap) {
+      window.googleNavigation.updateCrewMarkers(nativeMarkers)
+        .catch(error => {
+          console.error('[Google Navigation] Crew marker update failed:', error);
+        });
+    } else {
+      Object.keys(state.crewMarkers).forEach(uid => {
+        if (!visible.has(uid)) {
+          map.removeLayer(state.crewMarkers[uid]);
+          delete state.crewMarkers[uid];
+        }
+      });
+    }
 
     if ($('navigationCrewCount')) {
       $('navigationCrewCount').textContent = `${visibleCount} RIDERS`;
@@ -566,6 +636,24 @@
             : 'Heading unavailable — move to get GPS direction'
           : 'Leader highlighted · Tap a rider for details';
     }
+  }
+
+  function handleNativeCrewMarkerClick(uid) {
+    const rider = state.crewRiders[uid];
+    if (!rider) return;
+
+    const context = getContext();
+    const distance = Number.isFinite(context.latitude) &&
+      Number.isFinite(context.longitude)
+      ? haversineMeters(
+          context.latitude,
+          context.longitude,
+          Number(rider.lat),
+          Number(rider.lon)
+        )
+      : null;
+
+    showCrewRiderDetails(uid, rider, distance);
   }
 
   function updateCrew(riders) {
@@ -594,6 +682,10 @@
   window.setNavigationCrewFilter = setCrewFilter;
 
   function initialize() {
+    if (window.googleNavigation?.isAvailable()) {
+      window.googleNavigation.onCrewMarkerClick(handleNativeCrewMarkerClick);
+    }
+
     $('navigationSearchButton').addEventListener('click', handleSearch);
 
     $('navigationSearchInput').addEventListener('keydown', event => {

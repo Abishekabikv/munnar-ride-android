@@ -23,5 +23,28 @@ for (const permission of permissions) {
 if (!xml.includes('android.hardware.location.gps')) {
   xml = xml.replace('<application', '  <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n  <application');
 }
+// Google Navigation SDK API key (injected securely by Gradle).
+if (!xml.includes('com.google.android.geo.API_KEY')) {
+  xml = xml.replace(
+    '</application>',
+    '    <meta-data android:name="com.google.android.geo.API_KEY" android:value="${MAPS_API_KEY}" />\n  </application>'
+  );
+}
+
 fs.writeFileSync(manifest, xml);
+
+// Navigation SDK 8.1.0 R8 compatibility workaround.
+const proguard = path.join(__dirname, '..', 'android', 'app', 'proguard-rules.pro');
+const rules = `
+# Google Navigation SDK 8.1.0 R8 compatibility workaround.
+-keep class com.google.android.libraries.navigation.internal.anr.av { *; }
+-keepnames class * extends com.google.android.libraries.navigation.internal.anr.ba
+`;
+if (fs.existsSync(proguard)) {
+  let config = fs.readFileSync(proguard, 'utf8');
+  if (!config.includes('com.google.android.libraries.navigation.internal.anr.av')) {
+    fs.appendFileSync(proguard, rules);
+  }
+}
+
 console.log('Added internet, location, wake-lock, vibration and notification permissions.');

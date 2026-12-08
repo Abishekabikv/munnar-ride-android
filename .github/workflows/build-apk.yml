@@ -58,6 +58,8 @@ jobs:
           node scripts/patch-android-signing.cjs
 
       - name: Build APK
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
           if [ -f munnar-ride-android/package.json ]; then
             cd munnar-ride-android
