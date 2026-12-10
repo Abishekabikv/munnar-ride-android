@@ -90,7 +90,7 @@ public final class RideFirebaseUploader {
         String idToken;
         String refreshToken;
         long expiresAt;
-        long lastPublishedTimestamp;
+        long lastPublishedElapsedNanos;
     }
 
     private RideFirebaseUploader() {}
@@ -100,6 +100,16 @@ public final class RideFirebaseUploader {
 
         return URLEncoder.encode(value, "UTF-8")
             .replace("+", "%20");
+    }
+
+    private static long getFixAgeMs(Location location) {
+        long elapsedNanos =
+            SystemClock.elapsedRealtimeNanos() -
+            location.getElapsedRealtimeNanos();
+
+        if (elapsedNanos < 0) return -1L;
+
+        return elapsedNanos / 1000000L;
     }
 
     private static boolean validKey(String value) {
@@ -214,7 +224,7 @@ public final class RideFirebaseUploader {
         }
 
         long age =
-            System.currentTimeMillis() - location.getTime();
+            getFixAgeMs(location);
 
         if (age < 0 || age > MAX_FIX_AGE_MS) {
             skip("GPS fix age rejected: " + age + " ms");
@@ -374,10 +384,10 @@ public final class RideFirebaseUploader {
         }
 
         long age =
-            System.currentTimeMillis() - fix.getTime();
+            getFixAgeMs(fix);
 
         if (age < 0 || age > MAX_FIX_AGE_MS ||
-            fix.getTime() <= current.lastPublishedTimestamp) {
+            fix.getElapsedRealtimeNanos() <= current.lastPublishedElapsedNanos) {
             skip("Expired or duplicate GPS fix");
             return;
         }
@@ -400,7 +410,7 @@ public final class RideFirebaseUploader {
         );
 
         rider.put("status", "online");
-        rider.put("updatedAt", fix.getTime());
+        rider.put("updatedAt", new JSONObject().put(".sv", "timestamp"));
 
         String endpoint =
             current.dbUrl +
@@ -417,7 +427,7 @@ public final class RideFirebaseUploader {
             true
         );
 
-        current.lastPublishedTimestamp = fix.getTime();
+        current.lastPublishedElapsedNanos = fix.getElapsedRealtimeNanos();
 
         uploadSuccesses.incrementAndGet();
         lastUploadAt = System.currentTimeMillis();
