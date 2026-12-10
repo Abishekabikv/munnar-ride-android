@@ -306,6 +306,20 @@ public class RideLocationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getFirebaseDiagnostics(PluginCall call) {
+        try {
+            JSObject result = new JSObject(
+                RideFirebaseUploader.getDiagnostics().toString()
+            );
+
+            call.resolve(result);
+
+        } catch (Exception error) {
+            call.reject("Unable to read Firebase diagnostics.");
+        }
+    }
+
+    @PluginMethod
     public void getCrewSharingState(PluginCall call) {
 
         JSObject result = new JSObject();

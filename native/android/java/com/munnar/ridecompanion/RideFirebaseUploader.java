@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 public final class RideFirebaseUploader {
 
@@ -33,6 +34,51 @@ public final class RideFirebaseUploader {
     private static volatile Session session;
 
     private static volatile long retryAfter = 0L;
+
+    // Process-lifetime diagnostics. Never store credentials.
+    private static final AtomicLong fixesReceived = new AtomicLong();
+    private static final AtomicLong fixesSkipped = new AtomicLong();
+    private static final AtomicLong uploadAttempts = new AtomicLong();
+    private static final AtomicLong uploadSuccesses = new AtomicLong();
+    private static final AtomicLong uploadFailures = new AtomicLong();
+
+    private static volatile long lastFixAt = 0L;
+    private static volatile long lastUploadAt = 0L;
+    private static volatile float lastAccuracy = -1f;
+    private static volatile int lastHttpStatus = 0;
+    private static volatile int lastTokenHttpStatus = 0;
+    private static volatile String lastError = "None";
+    private static volatile String lastSkipReason = "None";
+    private static volatile String lastEvent = "Waiting for GPS";
+
+    private static void skip(String reason) {
+        fixesSkipped.incrementAndGet();
+        lastSkipReason = reason;
+        lastEvent = reason;
+    }
+
+    public static JSONObject getDiagnostics() throws Exception {
+        JSONObject result = new JSONObject();
+
+        result.put("configured", isConfigured());
+        result.put("tracking", RideLocationService.isTracking());
+        result.put("uploadBusy", busy.get());
+        result.put("fixesReceived", fixesReceived.get());
+        result.put("fixesSkipped", fixesSkipped.get());
+        result.put("uploadAttempts", uploadAttempts.get());
+        result.put("uploadSuccesses", uploadSuccesses.get());
+        result.put("uploadFailures", uploadFailures.get());
+        result.put("lastFixAt", lastFixAt);
+        result.put("lastUploadAt", lastUploadAt);
+        result.put("lastAccuracy", lastAccuracy);
+        result.put("lastHttpStatus", lastHttpStatus);
+        result.put("lastTokenHttpStatus", lastTokenHttpStatus);
+        result.put("lastError", lastError);
+        result.put("lastSkipReason", lastSkipReason);
+        result.put("lastEvent", lastEvent);
+
+        return result;
+    }
 
     private static final class Session {
         String dbUrl;
@@ -109,6 +155,7 @@ public final class RideFirebaseUploader {
 
         session = next;
         retryAfter = 0L;
+        lastEvent = "Firebase session configured";
         Log.i(TAG, "Crew sharing configured successfully");
     }
 
@@ -128,9 +175,21 @@ public final class RideFirebaseUploader {
 
     public static synchronized void submit(Location location) {
 
+        fixesReceived.incrementAndGet();
+
+        if (location != null) {
+            lastFixAt = location.getTime();
+            lastAccuracy = location.hasAccuracy() &&
+                Float.isFinite(location.getAccuracy())
+                ? location.getAccuracy() : -1f;
+        }
+
         Session current = session;
 
         if (current == null || location == null) {
+            skip(current == null
+                ? "Firebase session not configured"
+                : "GPS location missing");
             Log.w(TAG, "GPS upload skipped: no session or location");
             return;
         }
@@ -141,24 +200,37 @@ public final class RideFirebaseUploader {
         if (!Double.isFinite(lat) ||
             !Double.isFinite(lon) ||
             lat < -90.0 || lat > 90.0 ||
-            lon < -180.0 || lon > 180.0) return;
+            lon < -180.0 || lon > 180.0) {
+            skip("Invalid GPS coordinates");
+            return;
+        }
 
         if (!location.hasAccuracy() ||
             !Float.isFinite(location.getAccuracy()) ||
             location.getAccuracy() > MAX_ACCURACY_M ||
-            location.getAccuracy() < 0) return;
+            location.getAccuracy() < 0) {
+            skip("GPS accuracy outside accepted range");
+            return;
+        }
 
         long age =
             System.currentTimeMillis() - location.getTime();
 
         if (age < 0 || age > MAX_FIX_AGE_MS) {
+            skip("GPS fix age rejected: " + age + " ms");
             Log.w(TAG, "GPS upload skipped: invalid fix age=" + age);
             return;
         }
 
-        if (SystemClock.elapsedRealtime() < retryAfter) return;
+        if (SystemClock.elapsedRealtime() < retryAfter) {
+            skip("Waiting for upload retry");
+            return;
+        }
 
-        if (!busy.compareAndSet(false, true)) return;
+        if (!busy.compareAndSet(false, true)) {
+            skip("Previous upload still running");
+            return;
+        }
 
         Location fix = new Location(location);
 
@@ -167,7 +239,10 @@ public final class RideFirebaseUploader {
             try {
 
                 if (session != current ||
-                    !RideLocationService.isTracking()) return;
+                    !RideLocationService.isTracking()) {
+                    skip("Session changed or GPS stopped");
+                    return;
+                }
 
                 publish(current, fix);
 
@@ -177,6 +252,10 @@ public final class RideFirebaseUploader {
 
                 retryAfter =
                     SystemClock.elapsedRealtime() + 5000L;
+
+                uploadFailures.incrementAndGet();
+                lastError = error.getClass().getSimpleName();
+                lastEvent = "Upload failed";
 
                 // Never log credentials or authenticated URLs.
                 Log.w(TAG, "Location upload failed: " +
@@ -280,18 +359,26 @@ public final class RideFirebaseUploader {
     private static void publish(
             Session current, Location fix) throws Exception {
 
+        uploadAttempts.incrementAndGet();
+        lastHttpStatus = 0;
+        lastEvent = "Preparing Firebase upload";
+
         if (System.currentTimeMillis() >= current.expiresAt) {
             refreshToken(current);
         }
 
         if (session != current ||
-            !RideLocationService.isTracking()) return;
+            !RideLocationService.isTracking()) {
+            skip("Session changed before upload");
+            return;
+        }
 
         long age =
             System.currentTimeMillis() - fix.getTime();
 
         if (age < 0 || age > MAX_FIX_AGE_MS ||
             fix.getTime() <= current.lastPublishedTimestamp) {
+            skip("Expired or duplicate GPS fix");
             return;
         }
 
@@ -331,6 +418,11 @@ public final class RideFirebaseUploader {
         );
 
         current.lastPublishedTimestamp = fix.getTime();
+
+        uploadSuccesses.incrementAndGet();
+        lastUploadAt = System.currentTimeMillis();
+        lastError = "None";
+        lastEvent = "GPS location uploaded successfully";
         Log.i(TAG, "GPS location uploaded successfully");
     }
 
@@ -379,6 +471,12 @@ public final class RideFirebaseUploader {
             }
 
             int status = connection.getResponseCode();
+
+            if (patchOverride) {
+                lastHttpStatus = status;
+            } else {
+                lastTokenHttpStatus = status;
+            }
             Log.i(TAG, "Firebase HTTP status=" + status +
                 ", locationUpload=" + patchOverride);
 
