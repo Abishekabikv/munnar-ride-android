@@ -54,20 +54,22 @@
         });
       });
 
-      const routePanel = document.getElementById(
-        'navigationRoutePanel'
+      const controls = document.getElementById(
+        'motorcycleNavigationControls'
       );
 
-      const routeRect = routePanel?.getBoundingClientRect();
+      const controlsRect = controls?.getBoundingClientRect();
 
       const bottomPadding =
-        routePanel &&
-        routePanel.getClientRects().length &&
-        routeRect &&
-        routeRect.bottom >= window.innerHeight - 80
+        controls &&
+        controls.getClientRects().length &&
+        controlsRect
           ? Math.min(
-              window.innerHeight * 0.35,
-              Math.max(0, window.innerHeight - routeRect.top + 8)
+              window.innerHeight * 0.48,
+              Math.max(
+                0,
+                window.innerHeight - controlsRect.top + 12
+              )
             )
           : 0;
 
@@ -170,6 +172,13 @@
         throw new Error('Native navigation unavailable.');
       }
       return plugin.clearRoute();
+    },
+
+    getNavigationState: async () => {
+      if (!plugin) {
+        throw new Error('Native navigation unavailable.');
+      }
+      return plugin.getNavigationState();
     },
 
     setMuted: async muted => {

@@ -162,11 +162,18 @@
     body.native-navigation-active.navigation-guidance-active
     #navigationCustomHeader {
       top: calc(var(--nav-safe-top) + 112px) !important;
+      left: 12px !important;
+      right: auto !important;
+      width: auto !important;
+      padding: 0 !important;
+      justify-content: flex-start !important;
     }
 
     body.native-navigation-active.navigation-guidance-active
     #navigationCrewPanel {
       top: calc(var(--nav-safe-top) + 118px) !important;
+      left: 60px !important;
+      width: min(240px, calc(100% - 125px));
     }
 
     body.native-navigation-active.navigation-guidance-active
@@ -1943,11 +1950,14 @@ async function openMotorcycleNavigation() {
 
     try {
       await window.googleNavigation.showMap();
+      await window.rideNavigation?.restoreNavigationState?.();
 
       document.getElementById('motorcycleNavigationStatus').textContent =
-        Number.isFinite(currentLat) && Number.isFinite(currentLon)
-          ? 'GPS active · Google Maps ready'
-          : 'Google Maps ready · Waiting for GPS';
+        window.rideNavigation?.getState()?.navigating
+          ? 'Google navigation active'
+          : Number.isFinite(currentLat) && Number.isFinite(currentLon)
+            ? 'GPS active · Google Maps ready'
+            : 'Google Maps ready · Waiting for GPS';
 
       if (window.rideNavigation) {
         window.rideNavigation.updateCrew(crewLastData?.riders || {});

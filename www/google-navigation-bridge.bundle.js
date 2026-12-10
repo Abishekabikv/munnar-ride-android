@@ -37,13 +37,16 @@
             bottom: Math.min(window.innerHeight, rect.bottom)
           });
         });
-        const routePanel = document.getElementById(
-          "navigationRoutePanel"
+        const controls = document.getElementById(
+          "motorcycleNavigationControls"
         );
-        const routeRect = routePanel?.getBoundingClientRect();
-        const bottomPadding = routePanel && routePanel.getClientRects().length && routeRect && routeRect.bottom >= window.innerHeight - 80 ? Math.min(
-          window.innerHeight * 0.35,
-          Math.max(0, window.innerHeight - routeRect.top + 8)
+        const controlsRect = controls?.getBoundingClientRect();
+        const bottomPadding = controls && controls.getClientRects().length && controlsRect ? Math.min(
+          window.innerHeight * 0.48,
+          Math.max(
+            0,
+            window.innerHeight - controlsRect.top + 12
+          )
         ) : 0;
         plugin.updateTouchRegions({
           viewportWidth: window.innerWidth,
@@ -124,6 +127,12 @@
           throw new Error("Native navigation unavailable.");
         }
         return plugin.clearRoute();
+      },
+      getNavigationState: async () => {
+        if (!plugin) {
+          throw new Error("Native navigation unavailable.");
+        }
+        return plugin.getNavigationState();
       },
       setMuted: async (muted) => {
         if (plugin) return plugin.setMuted({ muted: Boolean(muted) });

@@ -665,6 +665,8 @@
         await window.googleNavigation.stopGuidance();
       } catch (error) {
         console.error('[Google Navigation] Stop guidance failed:', error);
+        setStatus('Unable to stop navigation. Please retry.');
+        return;
       }
     }
 
@@ -733,18 +735,102 @@
           })} ${time}`;
   }
 
-  async function toggleVoice() {
-    state.voiceEnabled = !state.voiceEnabled;
-    $('navigationVoiceButton').textContent =
-      state.voiceEnabled ? '🔊 VOICE ON' : '🔇 VOICE OFF';
-
+  async function restoreNavigationState() {
     if (window.googleNavigation?.isAvailable()) {
-      try {
-        await window.googleNavigation.setMuted(!state.voiceEnabled);
-      } catch (error) {
-        console.error('[Google Navigation] Voice setting failed:', error);
-        setStatus('Could not update navigation voice setting.');
+      const native = await window.googleNavigation.getNavigationState();
+
+      if (typeof native.voiceEnabled === 'boolean') {
+        state.voiceEnabled = native.voiceEnabled;
       }
+
+      // Recover safely if native and JavaScript route states disagree.
+      if (native.routeReady !== Boolean(state.activeRoute)) {
+        await clearRoute();
+        return;
+      }
+
+      state.navigating = Boolean(
+        native.guidanceActive && state.activeRoute
+      );
+    }
+
+    document.body.classList.toggle(
+      'navigation-guidance-active',
+      state.navigating
+    );
+
+    $('navigationRoutePanel').classList.toggle(
+      'hidden', !state.activeRoute
+    );
+
+    $('navigationStartButton').classList.toggle(
+      'hidden', state.navigating
+    );
+
+    $('navigationStartButton').disabled = !state.activeRoute;
+
+    $('navigationStopButton').classList.toggle(
+      'hidden', !state.navigating
+    );
+
+    renderVoiceState();
+    renderDestinationList();
+
+    if (state.navigating) {
+      setStatus('Active navigation restored.');
+    } else if (state.activeRoute) {
+      setStatus('Route ready. Start ride when ready.');
+    } else {
+      setStatus('Search for a destination to calculate a motorcycle route.');
+    }
+  }
+
+  function renderVoiceState() {
+    const button = $('navigationVoiceButton');
+
+    button.textContent = state.voiceEnabled
+      ? '🔊 VOICE ON'
+      : '🔇 VOICE OFF';
+
+    button.classList.toggle('bg-red-900', !state.voiceEnabled);
+    button.setAttribute('aria-pressed', String(state.voiceEnabled));
+  }
+
+  async function toggleVoice() {
+    if (state.voiceChanging) return;
+
+    const button = $('navigationVoiceButton');
+    const requestedVoice = !state.voiceEnabled;
+
+    state.voiceChanging = true;
+    button.disabled = true;
+
+    try {
+      if (window.googleNavigation?.isAvailable()) {
+        const result = await window.googleNavigation.setMuted(
+          !requestedVoice
+        );
+
+        if (typeof result?.voiceEnabled !== 'boolean') {
+          throw new Error('Native voice confirmation unavailable.');
+        }
+
+        state.voiceEnabled = result.voiceEnabled;
+      } else {
+        state.voiceEnabled = requestedVoice;
+      }
+
+      setStatus(state.voiceEnabled
+        ? 'Navigation voice enabled.'
+        : 'Navigation voice muted.');
+
+    } catch (error) {
+      console.error('[Google Navigation] Voice setting failed:', error);
+      setStatus('Could not update navigation voice setting.');
+    } finally {
+      renderVoiceState();
+      state.voiceChanging = false;
+      button.disabled = false;
     }
   }
 
@@ -1270,6 +1356,7 @@
 
   window.rideNavigation = {
     initialize,
+    restoreNavigationState,
     cancelSearchSession,
     onPositionUpdate,
     calculateRoute,

@@ -191,6 +191,10 @@ public class GoogleNavigationPlugin extends Plugin {
 
             if (navigator != null) {
                 if (mapReady) {
+                    navigationFragment.setHeaderEnabled(guidanceActive);
+                    navigationFragment.setEtaCardEnabled(false);
+                    applyAudioSettings();
+                    publishRouteProgress();
                     resolvePending();
                 } else {
                     waitForNavigationMap();
@@ -571,6 +575,7 @@ public class GoogleNavigationPlugin extends Plugin {
 
                 guidanceActive = true;
                 navigator.startGuidance();
+                applyAudioSettings();
 
                 navigator.addRemainingTimeOrDistanceChangedListener(
                     30,
@@ -672,12 +677,36 @@ public class GoogleNavigationPlugin extends Plugin {
                     return;
                 }
 
+                boolean previousVoiceEnabled = voiceEnabled;
                 voiceEnabled = !call.getBoolean("muted", false);
-                applyAudioSettings();
-                call.resolve();
+
+                try {
+                    applyAudioSettings();
+                } catch (Exception error) {
+                    voiceEnabled = previousVoiceEnabled;
+                    throw error;
+                }
+
+                JSObject result = new JSObject();
+                result.put("muted", !voiceEnabled);
+                result.put("voiceEnabled", voiceEnabled);
+                call.resolve(result);
             } catch (Exception error) {
                 call.reject("Unable to change voice guidance.", error);
             }
+        });
+    }
+
+    @PluginMethod
+    public void getNavigationState(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            JSObject result = new JSObject();
+            result.put("mapReady", mapReady);
+            result.put("routeReady", routeReady);
+            result.put("guidanceActive", guidanceActive);
+            result.put("voiceEnabled", voiceEnabled);
+            result.put("remainingWaypoints", remainingWaypoints);
+            call.resolve(result);
         });
     }
 
