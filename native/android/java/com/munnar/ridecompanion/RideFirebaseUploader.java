@@ -109,6 +109,7 @@ public final class RideFirebaseUploader {
 
         session = next;
         retryAfter = 0L;
+        Log.i(TAG, "Crew sharing configured successfully");
     }
 
     public static synchronized void clearSession() {
@@ -129,7 +130,10 @@ public final class RideFirebaseUploader {
 
         Session current = session;
 
-        if (current == null || location == null) return;
+        if (current == null || location == null) {
+            Log.w(TAG, "GPS upload skipped: no session or location");
+            return;
+        }
 
         double lat = location.getLatitude();
         double lon = location.getLongitude();
@@ -147,7 +151,10 @@ public final class RideFirebaseUploader {
         long age =
             System.currentTimeMillis() - location.getTime();
 
-        if (age < 0 || age > MAX_FIX_AGE_MS) return;
+        if (age < 0 || age > MAX_FIX_AGE_MS) {
+            Log.w(TAG, "GPS upload skipped: invalid fix age=" + age);
+            return;
+        }
 
         if (SystemClock.elapsedRealtime() < retryAfter) return;
 
@@ -172,7 +179,8 @@ public final class RideFirebaseUploader {
                     SystemClock.elapsedRealtime() + 5000L;
 
                 // Never log credentials or authenticated URLs.
-                Log.w(TAG, "Location upload failed");
+                Log.w(TAG, "Location upload failed: " +
+            error.getClass().getSimpleName());
 
             } finally {
                 busy.set(false);
@@ -323,6 +331,7 @@ public final class RideFirebaseUploader {
         );
 
         current.lastPublishedTimestamp = fix.getTime();
+        Log.i(TAG, "GPS location uploaded successfully");
     }
 
     private static JSONObject request(
@@ -370,6 +379,8 @@ public final class RideFirebaseUploader {
             }
 
             int status = connection.getResponseCode();
+            Log.i(TAG, "Firebase HTTP status=" + status +
+                ", locationUpload=" + patchOverride);
 
             if (status < 200 || status >= 300) {
                 throw new IllegalStateException(
