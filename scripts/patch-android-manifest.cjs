@@ -12,7 +12,9 @@ const permissions = [
   'android.permission.ACCESS_FINE_LOCATION',
   'android.permission.WAKE_LOCK',
   'android.permission.VIBRATE',
-  'android.permission.POST_NOTIFICATIONS'
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_LOCATION'
 ];
 for (const permission of permissions) {
   const tag = `  <uses-permission android:name="${permission}" />`;
@@ -28,6 +30,14 @@ if (!xml.includes('com.google.android.geo.API_KEY')) {
   xml = xml.replace(
     '</application>',
     '    <meta-data android:name="com.google.android.geo.API_KEY" android:value="${MAPS_API_KEY}" />\n  </application>'
+  );
+}
+
+// Native ride location foreground service.
+if (!xml.includes('android:name=".RideLocationService"')) {
+  xml = xml.replace(
+    '</application>',
+    '    <service android:name=".RideLocationService" android:exported="false" android:foregroundServiceType="location" android:stopWithTask="true" />\n  </application>'
   );
 }
 

@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(GoogleNavigationPlugin.class);
         registerPlugin(GooglePlacesPlugin.class);
+        registerPlugin(RideLocationPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

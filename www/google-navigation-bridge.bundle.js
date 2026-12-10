@@ -37,11 +37,14 @@
             bottom: Math.min(window.innerHeight, rect.bottom)
           });
         });
-        const controls = document.getElementById(
-          "motorcycleNavigationControls"
+        const routePanel = document.getElementById(
+          "navigationRoutePanel"
         );
-        const controlRect = controls?.getBoundingClientRect();
-        const bottomPadding = controlRect && controlRect.height > 0 ? Math.max(0, window.innerHeight - controlRect.top + 8) : 0;
+        const routeRect = routePanel?.getBoundingClientRect();
+        const bottomPadding = routePanel && routePanel.getClientRects().length && routeRect && routeRect.bottom >= window.innerHeight - 80 ? Math.min(
+          window.innerHeight * 0.35,
+          Math.max(0, window.innerHeight - routeRect.top + 8)
+        ) : 0;
         plugin.updateTouchRegions({
           viewportWidth: window.innerWidth,
           bottomPadding,
@@ -116,11 +119,23 @@
       stopGuidance: async () => {
         if (plugin) return plugin.stopGuidance();
       },
+      clearRoute: async () => {
+        if (!plugin) {
+          throw new Error("Native navigation unavailable.");
+        }
+        return plugin.clearRoute();
+      },
       setMuted: async (muted) => {
         if (plugin) return plugin.setMuted({ muted: Boolean(muted) });
       },
       recenter: async () => {
         if (plugin) return plugin.recenter();
+      },
+      showFullRoute: async () => {
+        if (!plugin) {
+          throw new Error("Native navigation unavailable.");
+        }
+        return plugin.showFullRoute();
       },
       updateCrewMarkers: async (riders) => {
         if (plugin) return plugin.updateCrewMarkers({ riders });

@@ -136,6 +136,92 @@
       top: calc(285px + env(safe-area-inset-top, 0px));
     }
 
+    /* Compact motorcycle navigation layout */
+    #motorcycleNavigationScreen {
+      --nav-safe-top: max(32px, env(safe-area-inset-top, 0px));
+      --nav-safe-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    }
+
+    body.native-navigation-active #navigationCustomHeader {
+      top: var(--nav-safe-top) !important;
+      padding: 6px 12px;
+    }
+
+    body.native-navigation-active #navigationCrewPanel {
+      top: calc(var(--nav-safe-top) + 60px) !important;
+      right: auto;
+      width: min(300px, calc(100% - 76px));
+    }
+
+    body.native-navigation-active #motorcycleNavigationControls {
+      top: auto !important;
+      bottom: var(--nav-safe-bottom) !important;
+      max-height: 42dvh;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationCustomHeader {
+      top: calc(var(--nav-safe-top) + 112px) !important;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationCrewPanel {
+      top: calc(var(--nav-safe-top) + 118px) !important;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #motorcycleNavigationControls {
+      max-height: 32dvh;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationDestinationList,
+    body.native-navigation-active.navigation-guidance-active
+    #navigationClearButton {
+      display: none !important;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationRoutePanel button {
+      padding-top: 8px;
+      padding-bottom: 8px;
+      font-size: 11px;
+    }
+
+    body.native-navigation-active #navigationCrewRiderDetails {
+      top: calc(var(--nav-safe-top) + 165px);
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationCrewRiderDetails {
+      top: calc(var(--nav-safe-top) + 225px);
+    }
+
+    #navigationCustomHeader button {
+      width: 36px;
+      height: 36px;
+      font-size: 16px;
+    }
+
+    #navigationRoutePanel {
+      padding: 10px;
+    }
+
+    #navigationDestinationList {
+      max-height: 96px;
+    }
+
+    #navigationSpeedometer {
+      left: 12px;
+      bottom: calc(44dvh + 20px);
+      min-width: 64px;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationSpeedometer {
+      bottom: calc(32dvh + 24px);
+    }
+
     .tabular {
       font-variant-numeric: tabular-nums;
     }
@@ -827,10 +913,25 @@
   <div id="navigationCrewPanel" class="absolute left-3 right-3 top-[4.5rem]"
     style="z-index:1050;">
     <div class="bg-black/75 backdrop-blur rounded-xl p-2 border border-white/10">
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-xs text-white font-black">CREW TRACKING</span>
-        <span id="navigationCrewCount" class="text-[11px] text-emerald-400">0 riders</span>
-      </div>
+      <button id="navigationCrewToggle"
+        type="button"
+        aria-expanded="false"
+        aria-controls="navigationCrewExpanded"
+        onclick="
+          const panel = document.getElementById('navigationCrewExpanded');
+          const expanded = panel.classList.toggle('hidden') === false;
+          this.setAttribute('aria-expanded', String(expanded));
+          document.getElementById('navigationCrewChevron').textContent = expanded ? '▲' : '▼';
+        "
+        class="w-full flex items-center justify-between gap-2 py-1">
+        <span class="text-xs text-white font-black">CREW</span>
+        <span id="navigationCrewCount"
+          class="text-[11px] font-bold text-emerald-400">0 riders</span>
+        <span id="navigationCrewChevron"
+          class="text-xs text-zinc-400">▼</span>
+      </button>
+
+      <div id="navigationCrewExpanded" class="hidden mt-2">
       <div class="grid grid-cols-4 gap-1">
         <button data-crew-filter="all" onclick="setNavigationCrewFilter('all')"
           class="navigation-crew-filter rounded-lg bg-emerald-500 text-black py-2 text-[10px] font-black">ALL</button>
@@ -842,6 +943,7 @@
           class="navigation-crew-filter rounded-lg bg-zinc-700 text-white py-2 text-[10px] font-black">BEHIND</button>
       </div>
       <p id="navigationCrewStatus" class="text-[10px] text-zinc-400 mt-2">Waiting for crew locations.</p>
+      </div>
     </div>
   </div>
 
@@ -849,9 +951,57 @@
     style="z-index:1050;">
     <div id="navigationCrewRiderDetails"
       class="hidden mb-2 bg-black/90 backdrop-blur rounded-xl border border-emerald-500/30 p-3 text-white">
-      <p id="navigationCrewRiderName" class="font-black text-sm"></p>
-      <p id="navigationCrewRiderInfo" class="text-xs text-zinc-300 mt-1"></p>
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p id="navigationCrewRiderName"
+            class="font-black text-sm truncate"></p>
+          <p id="navigationCrewRiderInfo"
+            class="text-[10px] text-amber-400"></p>
+        </div>
+
+        <span id="navigationRiderStatus"></span>
+
+        <button id="navigationRiderClose"
+          class="rounded-lg bg-zinc-700 text-white w-8 h-8">
+          ✕
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <div class="rounded-lg bg-zinc-800 p-2">
+          <p class="text-[10px] text-zinc-400">SPEED</p>
+          <p id="navigationRiderSpeed"
+            class="font-bold text-emerald-400"></p>
+        </div>
+        <div class="rounded-lg bg-zinc-800 p-2">
+          <p class="text-[10px] text-zinc-400">DISTANCE</p>
+          <p id="navigationRiderDistance"
+            class="font-bold text-white"></p>
+        </div>
+        <div class="rounded-lg bg-zinc-800 p-2">
+          <p class="text-[10px] text-zinc-400">POSITION</p>
+          <p id="navigationRiderDirection"
+            class="text-sm font-bold text-white"></p>
+        </div>
+        <div class="rounded-lg bg-zinc-800 p-2">
+          <p class="text-[10px] text-zinc-400">LAST SEEN</p>
+          <p id="navigationRiderLastSeen"
+            class="text-sm font-bold text-white"></p>
+        </div>
+      </div>
+
+      <p id="navigationRiderPlace"
+        class="text-xs text-zinc-400 mt-2"></p>
     </div>
+  </div>
+
+  <div id="navigationSpeedometer"
+    class="absolute rounded-2xl bg-black/85 border border-white/10
+      text-center px-3 py-2 pointer-events-none"
+    style="z-index:1040;">
+    <p id="navigationLiveSpeed"
+      class="text-2xl font-black text-emerald-400 tabular">--</p>
+    <p class="text-[10px] text-zinc-400">km/h</p>
   </div>
 
   <div id="motorcycleNavigationControls"
@@ -913,6 +1063,19 @@
         </div>
       </div>
 
+      <div class="flex items-center justify-between
+        rounded-lg bg-zinc-800 px-3 py-2 mt-2">
+        <span class="text-[10px] text-zinc-400">
+          ESTIMATED ARRIVAL
+        </span>
+        <span id="navigationArrivalTime"
+          class="text-sm font-black text-emerald-400">--</span>
+      </div>
+
+      <div id="navigationDestinationList"
+        class="mt-2 space-y-1 max-h-32 overflow-y-auto">
+      </div>
+
       <div id="navigationNextTurn"
         class="mt-3 rounded-xl bg-zinc-800 p-3">
         <p class="text-xs text-emerald-400">NEXT INSTRUCTION</p>
@@ -942,6 +1105,16 @@
           ◎ RECENTER
         </button>
       </div>
+
+      <button id="navigationOverviewButton"
+        class="w-full mt-2 rounded-xl bg-zinc-700 text-white font-bold py-3 text-sm">
+        🗺 ROUTE OVERVIEW
+      </button>
+
+      <button id="navigationClearButton"
+        class="w-full mt-2 rounded-xl bg-red-950 border border-red-500/40 text-red-400 font-bold py-2 text-xs">
+        CLEAR ROUTE
+      </button>
 
       <button id="navigationStopButton"
         class="hidden w-full mt-2 rounded-xl bg-red-600 text-white font-black py-3 text-sm">
@@ -989,6 +1162,11 @@
     const BASE_LON = 77.1046875;
 
     let watchId = null;
+    let nativeRideLocation = null;
+    let nativeGpsActive = false;
+    let gpsToggleBusy = false;
+    let nativeGpsListenersReady = false;
+
     let wakeLock = null;
     let currentLat = null;
     let currentLon = null;
@@ -1157,7 +1335,9 @@ async function showCrewSeparationNotification(name, distance) {
   const entries = Object.entries(riders || {});
 
   const leaderEntry = entries.find(
-    ([uid, rider]) => rider && rider.role === 'leader'
+    ([uid, rider]) =>
+      uid === crewAuth.uid &&
+      rider && rider.role === 'leader'
   );
 
   if (!leaderEntry) {
@@ -1169,7 +1349,10 @@ async function showCrewSeparationNotification(name, distance) {
   const leader = leaderEntry[1];
 
       if (
-  !leader.updatedAt ||
+  leader.status === 'offline' ||
+  !Number.isFinite(Number(leader.updatedAt)) ||
+  Number(leader.updatedAt) <= 0 ||
+  Date.now() - Number(leader.updatedAt) < 0 ||
   Date.now() - Number(leader.updatedAt) > 30000
 ) {
   crewAlertedRiders.clear();
@@ -1206,7 +1389,10 @@ crewAlertedRiders.forEach(uid => {
     if (!rider || rider.role !== 'crew') return;
 
     if (
-  !rider.updatedAt ||
+  rider.status === 'offline' ||
+  !Number.isFinite(Number(rider.updatedAt)) ||
+  Number(rider.updatedAt) <= 0 ||
+  Date.now() - Number(rider.updatedAt) < 0 ||
   Date.now() - Number(rider.updatedAt) > 30000
 ) {
   crewAlertedRiders.delete(uid);
@@ -1246,7 +1432,9 @@ crewAlertedRiders.forEach(uid => {
     `${rider.name || 'Unknown Rider'} — ${distance.toFixed(2)} km`
   );
 
-} else {
+} else if (
+  distance <= CREW_SEPARATION_LIMIT_KM - 0.2
+) {
   crewAlertedRiders.delete(uid);
     }
   });
@@ -1267,6 +1455,22 @@ crewAlertedRiders.forEach(uid => {
     let crewRefreshTimer = null;
     let crewLastData = null;
     let crewSyncBusy = false;
+
+    let latestCrewGpsFix = null;
+    let crewLocationInterval = null;
+    let crewLocationBusy = false;
+    let crewLocationTask = null;
+    let lastPublishedGpsTimestamp = 0;
+    let latestCrewRiders = null;
+
+    let crewTokenRefreshPromise = null;
+    let crewDisconnecting = false;
+
+
+    const CREW_LOCATION_INTERVAL_MS = 1000;
+    const CREW_GPS_MAX_AGE_MS = 10000;
+    const CREW_GPS_MAX_ACCURACY_M = 40;
+
 
     // Persistent State
     let expenses = JSON.parse(localStorage.getItem('munnar_expenses') || '[]');
@@ -1953,43 +2157,279 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
     }
 
     // ==================== LIVE GPS TELEMETRY ====================
-    function toggleLiveGPS() {
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-        watchId = null;
-        document.getElementById('gpsBtnLabel').textContent = 'Start Live GPS';
-        document.getElementById('gpsStatusDot').innerHTML = '<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-zinc-500"></span>';
-        document.getElementById('rideStateText').textContent = 'GPS Paused';
-        showToast('Live GPS paused');
-        return;
+    function resetLiveGpsUI() {
+      nativeGpsActive = false;
+      latestCrewGpsFix = null;
+
+      prevLat = null;
+      prevLon = null;
+
+      document.getElementById('gpsBtnLabel').textContent =
+        'Start Live GPS';
+
+      document.getElementById('gpsStatusDot').innerHTML =
+        '<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-zinc-500"></span>';
+
+      document.getElementById('rideStateText').textContent =
+        'GPS Paused';
+
+      document.getElementById('hudSpeed').textContent = '0';
+
+      const navigationSpeed =
+        document.getElementById('navigationLiveSpeed');
+
+      if (navigationSpeed) {
+        navigationSpeed.textContent = '--';
+      }
+    }
+
+    function setLiveGpsActiveUI() {
+      document.getElementById('gpsBtnLabel').textContent =
+        'Live Active';
+
+      document.getElementById('gpsStatusDot').innerHTML =
+        '<span class="live-dot relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>';
+
+      document.getElementById('liveLocationName').textContent =
+        'Acquiring satellite fix...';
+    }
+
+    async function initializeNativeRideLocation() {
+      const capacitor = window.Capacitor;
+
+      if (!capacitor?.isNativePlatform?.()) return false;
+
+      if (!capacitor.isPluginAvailable?.('RideLocation')) {
+        throw new Error('Native RideLocation plugin unavailable.');
       }
 
-      if (!('geolocation' in navigator)) {
-        showToast('Geolocation not supported on this device', 'error');
-        return;
+      if (!nativeRideLocation) {
+        nativeRideLocation =
+          capacitor.registerPlugin('RideLocation');
       }
 
-      document.getElementById('gpsBtnLabel').textContent = 'Live Active';
-      document.getElementById('gpsStatusDot').innerHTML = '<span class="live-dot relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>';
-      document.getElementById('liveLocationName').textContent = 'Acquiring satellite fix...';
-      showToast('🛰 Acquiring live GPS satellites...');
+      if (nativeGpsListenersReady) return true;
 
-      watchId = navigator.geolocation.watchPosition(
-        onPositionUpdate,
-        (err) => {
-          document.getElementById('liveLocationName').textContent = `GPS Signal Blocked (${err.message})`;
-          showToast('Enable Location Permissions in browser', 'error');
-        },
-        {
-          enableHighAccuracy: true,
-          maximumAge: 0,
-          timeout: 20000
+      const locationListener =
+        await nativeRideLocation.addListener(
+          'locationUpdate',
+          data => {
+            if (!nativeGpsActive) return;
+
+            if (!Number.isFinite(data.latitude) ||
+                !Number.isFinite(data.longitude) ||
+                !Number.isFinite(data.accuracy)) return;
+
+            onPositionUpdate({
+              timestamp: data.timestamp,
+              coords: {
+                latitude: data.latitude,
+                longitude: data.longitude,
+                accuracy: data.accuracy,
+                speed: data.speed ?? null,
+                heading: data.heading ?? null,
+                altitude: data.altitude ?? null
+              }
+            }).catch(console.error);
+          }
+        );
+
+      try {
+        await nativeRideLocation.addListener(
+          'trackingState',
+          data => {
+            if (data.active === true) {
+              nativeGpsActive = true;
+              setLiveGpsActiveUI();
+            } else {
+              resetLiveGpsUI();
+            }
+          }
+        );
+      } catch (error) {
+        await locationListener.remove();
+        throw error;
+      }
+
+      nativeGpsListenersReady = true;
+
+      return true;
+    }
+
+    async function restoreNativeGpsState() {
+      try {
+        const available =
+          await initializeNativeRideLocation();
+
+        if (!available) return;
+
+        const state =
+          await nativeRideLocation.getTrackingState();
+
+        if (state.active === true) {
+          if (!nativeGpsActive) {
+            nativeGpsActive = true;
+            setLiveGpsActiveUI();
+          }
+        } else {
+          resetLiveGpsUI();
         }
+
+      } catch (error) {
+        console.warn(
+          'Native GPS state recovery:',
+          error.message
+        );
+      }
+    }
+
+    async function waitForNativeGpsStartup() {
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const state =
+          await nativeRideLocation.getTrackingState();
+
+        if (state.active === true) return;
+
+        await new Promise(resolve =>
+          setTimeout(resolve, 250)
+        );
+      }
+
+      await nativeRideLocation.stopTracking();
+
+      throw new Error(
+        'Native GPS service failed to start. Check location settings.'
       );
+    }
+
+    async function toggleLiveGPS() {
+      if (gpsToggleBusy) return;
+
+      gpsToggleBusy = true;
+
+      try {
+        if (nativeGpsActive) {
+          await nativeRideLocation.stopTracking();
+          resetLiveGpsUI();
+          showToast('Native GPS stopped');
+          return;
+        }
+
+        if (watchId !== null) {
+          navigator.geolocation.clearWatch(watchId);
+          watchId = null;
+
+          resetLiveGpsUI();
+          showToast('Live GPS paused');
+          return;
+        }
+
+        prevLat = null;
+        prevLon = null;
+        latestCrewGpsFix = null;
+
+        const useNative =
+          await initializeNativeRideLocation();
+
+        if (useNative) {
+          document.getElementById('gpsBtnLabel')
+            .textContent = 'Starting GPS...';
+
+          try {
+            await nativeRideLocation.startTracking();
+            await waitForNativeGpsStartup();
+
+            if (!nativeGpsActive) {
+              nativeGpsActive = true;
+              setLiveGpsActiveUI();
+            }
+
+          } catch (error) {
+            resetLiveGpsUI();
+            throw error;
+          }
+
+          showToast('Native GPS tracking started');
+          return;
+        }
+
+        if (!('geolocation' in navigator)) {
+          throw new Error(
+            'Geolocation not supported on this device'
+          );
+        }
+
+        setLiveGpsActiveUI();
+
+        watchId = navigator.geolocation.watchPosition(
+          pos => {
+            if (watchId !== null) {
+              onPositionUpdate(pos).catch(console.error);
+            }
+          },
+          err => {
+            document.getElementById(
+              'liveLocationName'
+            ).textContent =
+              `GPS Signal Blocked (${err.message})`;
+
+            showToast(
+              'Enable Location Permissions in browser',
+              'error'
+            );
+          },
+          {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 20000
+          }
+        );
+
+      } catch (error) {
+        console.error('GPS tracking error:', error);
+
+        showToast(
+          error.message || 'Unable to control GPS tracking',
+          'error'
+        );
+
+      } finally {
+        gpsToggleBusy = false;
+      }
     }
 
     async function onPositionUpdate(pos) {
       const { latitude, longitude, speed, altitude, heading, accuracy } = pos.coords;
+
+      // Keep a fresh GPS snapshot for live crew sharing.
+      const fixTime = Number(pos.timestamp);
+
+      if (
+        Number.isFinite(latitude) &&
+        Number.isFinite(longitude) &&
+        Math.abs(latitude) <= 90 &&
+        Math.abs(longitude) <= 180 &&
+        Number.isFinite(accuracy) &&
+        accuracy >= 0 &&
+        accuracy <= CREW_GPS_MAX_ACCURACY_M &&
+        Number.isFinite(fixTime) &&
+        fixTime > 0 &&
+        Date.now() - fixTime <= CREW_GPS_MAX_AGE_MS &&
+        (!latestCrewGpsFix ||
+          fixTime >= latestCrewGpsFix.timestamp)
+      ) {
+        latestCrewGpsFix = {
+          lat: latitude,
+          lon: longitude,
+          speed: Number.isFinite(speed) && speed >= 0
+            ? Math.round(speed * 3.6) : null,
+          heading: Number.isFinite(heading)
+            ? heading : null,
+          accuracy: accuracy,
+          timestamp: fixTime
+        };
+      }
+
 
     // Accumulate Trip Odometer using valid GPS fixes
     if (accuracy <= 20) {
@@ -2041,7 +2481,8 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
           latitude,
           longitude,
           accuracy,
-          heading
+          heading,
+          speed
         );
       }
   
@@ -2557,12 +2998,10 @@ async function finishCrewLogin(c, authData) {
         name: c.name,
         role: memberRole,
         status: 'online',
-        updatedAt: Date.now(),
-        lat: currentLat,
-        lon: currentLon,
-        speed: Number(
-          document.getElementById('hudSpeed').textContent
-        ) || 0
+        updatedAt: 0,
+        lat: null,
+        lon: null,
+        speed: null
       }
     );
 
@@ -2587,12 +3026,18 @@ async function finishCrewLogin(c, authData) {
       10000
     );
 
+    await configureNativeCrewSharing(crewAuth);
+    startCrewLocationSync();
+
+
     if (crewRefreshTimer) {
       clearInterval(crewRefreshTimer);
     }
 
     crewRefreshTimer = setInterval(
-      refreshCrewToken,
+      () => refreshCrewToken().catch(error => {
+        console.warn('Scheduled token refresh failed:', error);
+      }),
       3000000
     );
 
@@ -2607,38 +3052,136 @@ async function finishCrewLogin(c, authData) {
     }
 
   } catch (error) {
-    crewAuth = null;
-    localStorage.removeItem('munnar_crew_auth');
-    setCrewConnectedUI(false);
+    try {
+      await cleanupFailedCrewSession(crewAuth);
+    } catch (cleanupError) {
+      console.warn('Crew login cleanup failed.');
+    }
+
     throw error;
   }
 }
 
       
+    let nativeCrewTokenOwner = null;
+
+    async function refreshFromNativeCrew(auth) {
+      const plugin = getNativeCrewPlugin();
+
+      const tokens = await plugin.getCrewTokens({
+        uid: auth.uid,
+        group: auth.group,
+        dbUrl: auth.dbUrl
+      });
+
+      if (crewAuth !== auth || crewDisconnecting) {
+        throw new Error('Crew session changed.');
+      }
+
+      if (!tokens.idToken ||
+          !tokens.refreshToken ||
+          !Number.isFinite(tokens.expiresAt) ||
+          tokens.expiresAt <= Date.now()) {
+        throw new Error('Invalid native crew token.');
+      }
+
+      auth.idToken = tokens.idToken;
+      auth.refreshToken = tokens.refreshToken;
+      auth.expiresAt = tokens.expiresAt;
+
+      localStorage.setItem(
+        'munnar_crew_auth',
+        JSON.stringify(auth)
+      );
+    }
+
     async function refreshCrewToken() {
-      if (!crewAuth?.refreshToken) return;
+      const auth = crewAuth;
+
+      if (!auth?.refreshToken || crewDisconnecting) return;
+
+      if (crewTokenRefreshPromise) {
+        return crewTokenRefreshPromise;
+      }
+
+      const task = (async () => {
+        try {
+          if (isNativeCrewPlatform() &&
+              nativeCrewTokenOwner === auth) {
+
+            await refreshFromNativeCrew(auth);
+            return;
+          }
+
+          const res = await fetch(
+            `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(auth.apiKey)}`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/x-www-form-urlencoded'
+              },
+              body: new URLSearchParams({
+                grant_type: 'refresh_token',
+                refresh_token: auth.refreshToken
+              }),
+              signal: AbortSignal.timeout(15000)
+            }
+          );
+
+          const data = await res.json();
+
+          if (!res.ok || !data.id_token) {
+            throw new Error('Token refresh failed');
+          }
+
+          if (crewAuth !== auth || crewDisconnecting) return;
+
+          auth.idToken = data.id_token;
+          auth.refreshToken = data.refresh_token;
+          auth.expiresAt = Date.now() +
+            (Number(data.expires_in || 3600) * 1000) - 60000;
+
+          localStorage.setItem(
+            'munnar_crew_auth',
+            JSON.stringify(auth)
+          );
+
+        } catch (error) {
+          console.error('Crew token refresh failed:', error);
+          throw error;
+        }
+      })();
+
+      crewTokenRefreshPromise = task;
+
       try {
-        const res = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(crewAuth.apiKey)}`, {
-          method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: crewAuth.refreshToken })
-        });
-        const data = await res.json(); if (!res.ok) throw new Error('Token refresh failed');
-        crewAuth.idToken = data.id_token; crewAuth.refreshToken = data.refresh_token;
-        crewAuth.expiresAt = Date.now() + (Number(data.expires_in || 3600) * 1000) - 60000;
-        localStorage.setItem('munnar_crew_auth', JSON.stringify(crewAuth));
-      } catch (e) { showToast('Crew sign-in expired. Please sign in again.', 'error'); disconnectCrewSync(); }
+        await task;
+      } finally {
+        if (crewTokenRefreshPromise === task) {
+          crewTokenRefreshPromise = null;
+        }
+      }
     }
 
     async function ensureCrewToken() {
       if (!crewAuth) throw new Error('Sign in to your crew first');
       if (Date.now() >= crewAuth.expiresAt) await refreshCrewToken();
-      if (!crewAuth?.idToken) throw new Error('Crew sign-in expired. Sign in again.');
+      if (!crewAuth?.idToken ||
+          Date.now() >= crewAuth.expiresAt) {
+        throw new Error('Crew sign-in expired. Sign in again.');
+      }
     }
 
     
 async function crewDbRequest(path, method = 'GET', body = undefined) {
+  const requestAuth = crewAuth;
+
   try {
     await ensureCrewToken();
+
+    if (crewAuth !== requestAuth) {
+      throw new Error('Crew session changed.');
+    }
 
     if (!crewAuth || !crewAuth.idToken) {
       throw new Error('Firebase authentication token is missing.');
@@ -2649,7 +3192,8 @@ async function crewDbRequest(path, method = 'GET', body = undefined) {
 
     const options = {
       method,
-      headers: {}
+      headers: {},
+      signal: AbortSignal.timeout(15000)
     };
 
     if (body !== undefined) {
@@ -2660,6 +3204,11 @@ async function crewDbRequest(path, method = 'GET', body = undefined) {
     const response = await fetch(url, options);
 
     const data = await response.json().catch(() => null);
+
+    if (crewAuth !== requestAuth) {
+      throw new Error('Crew session changed during request.');
+    }
+
 
     if (!response.ok) {
       const firebaseError =
@@ -2694,43 +3243,265 @@ async function crewDbRequest(path, method = 'GET', body = undefined) {
     }
 
     async function disconnectCrewSync() {
+      if (crewDisconnecting) return;
+      crewDisconnecting = true;
+
+      const auth = crewAuth;
+
+      // Retrieve current credentials before stopping native sharing.
+      if (auth && nativeCrewTokenOwner === auth) {
+        try {
+          const tokens = await getNativeCrewPlugin().getCrewTokens({
+            uid: auth.uid,
+            group: auth.group,
+            dbUrl: auth.dbUrl
+          });
+
+          if (crewAuth === auth && tokens.idToken) {
+            auth.idToken = tokens.idToken;
+            auth.refreshToken = tokens.refreshToken;
+            auth.expiresAt = tokens.expiresAt;
+          }
+        } catch (error) {
+          console.warn('Unable to retrieve logout token.');
+        }
+      }
+
+      try {
+        await stopNativeCrewSharing();
+      } catch (error) {
+        crewDisconnecting = false;
+
+        showToast(
+          'Unable to stop native sharing. Stop Live GPS and retry.',
+          'error'
+        );
+
+        return;
+      }
+
+
+      if (crewLocationInterval) {
+        clearInterval(crewLocationInterval);
+      }
+
+      crewLocationInterval = null;
+
+      if (crewLocationTask) {
+        await crewLocationTask.catch(() => {});
+      }
+
+      latestCrewRiders = null;
+      lastPublishedGpsTimestamp = 0;
+
       if (crewSyncInterval) clearInterval(crewSyncInterval);
       if (crewRefreshTimer) clearInterval(crewRefreshTimer);
       crewSyncInterval = null; crewRefreshTimer = null;
       if (crewAuth) {
-        try { await crewDbRequest(`groups/${encodeURIComponent(crewAuth.group)}/riders/${encodeURIComponent(crewAuth.uid)}`, 'PATCH', { status: 'offline', updatedAt: Date.now() }); } catch (_) {}
+        try {
+          await crewDbRequest(
+            `groups/${encodeURIComponent(crewAuth.group)}/riders/${encodeURIComponent(crewAuth.uid)}`,
+            'PATCH',
+            { status: 'offline' }
+          );
+        } catch (error) {
+          console.warn('Unable to publish offline status.');
+        }
       }
       crewAuth = null; crewLastData = null;
+      crewDisconnecting = false;
+      window.rideNavigation?.updateCrew({});
+
       localStorage.removeItem('munnar_crew_auth');
       setCrewConnectedUI(false);
       document.getElementById('crewRosterList').innerHTML = '<p class="text-[11px] text-zinc-400">Disconnected. Sign in to rejoin your crew.</p>';
       showToast('Crew disconnected on this device');
     }
 
-    async function syncCrewCycle() {
-      if (!crewAuth || crewSyncBusy) return;
-      crewSyncBusy = true;
-      try {
-        const rider = {
-          uid: crewAuth.uid, name: crewAuth.name, role: crewAuth.role,
-          lat: currentLat, lon: currentLon,
-          speed: Number(document.getElementById('hudSpeed').textContent) || 0,
-          place: document.getElementById('liveLocationName').textContent,
-          status: 'online', updatedAt: Date.now()
-        };
-        await crewDbRequest(`groups/${encodeURIComponent(crewAuth.group)}/riders/${encodeURIComponent(crewAuth.uid)}`, 'PATCH', rider);
-        const data = await crewDbRequest(`groups/${encodeURIComponent(crewAuth.group)}`, 'GET');
-        crewLastData = data || {};
+    function isNativeCrewPlatform() {
+      return Boolean(
+        window.Capacitor?.isNativePlatform?.()
+      );
+    }
 
-        // Share existing Firebase crew locations with motorcycle navigation.
-        if (window.rideNavigation) {
-          window.rideNavigation.updateCrew(crewLastData.riders || {});
+    function getNativeCrewPlugin() {
+      if (!isNativeCrewPlatform()) return null;
+
+      if (!window.Capacitor.isPluginAvailable('RideLocation')) {
+        throw new Error('Native crew sharing unavailable.');
+      }
+
+      if (!nativeRideLocation) {
+        nativeRideLocation =
+          window.Capacitor.registerPlugin('RideLocation');
+      }
+
+      return nativeRideLocation;
+    }
+
+    async function configureNativeCrewSharing(auth) {
+      if (!isNativeCrewPlatform()) return;
+
+      if (!auth || crewAuth !== auth || crewDisconnecting) {
+        throw new Error('Crew session changed.');
+      }
+
+      if (!['leader', 'crew'].includes(auth.role)) {
+        throw new Error('Crew membership not approved.');
+      }
+
+      const plugin = getNativeCrewPlugin();
+
+      await plugin.configureCrewSharing({
+        dbUrl: auth.dbUrl,
+        apiKey: auth.apiKey,
+        group: auth.group,
+        uid: auth.uid,
+        name: auth.name,
+        role: auth.role,
+        idToken: auth.idToken,
+        refreshToken: auth.refreshToken,
+        expiresAt: auth.expiresAt
+      });
+
+      if (crewAuth !== auth || crewDisconnecting) {
+        await plugin.stopCrewSharing();
+        throw new Error('Crew session changed.');
+      }
+
+      nativeCrewTokenOwner = auth;
+    }
+
+    async function stopNativeCrewSharing() {
+      if (!isNativeCrewPlatform()) return;
+
+      const plugin = getNativeCrewPlugin();
+
+      await plugin.stopCrewSharing();
+      nativeCrewTokenOwner = null;
+    }
+
+    function startCrewLocationSync() {
+      if (crewLocationInterval) {
+        clearInterval(crewLocationInterval);
+      }
+
+      lastPublishedGpsTimestamp = 0;
+      latestCrewRiders = null;
+
+      runCrewLocationSync();
+
+      crewLocationInterval = setInterval(
+        runCrewLocationSync,
+        CREW_LOCATION_INTERVAL_MS
+      );
+    }
+
+    function runCrewLocationSync() {
+      if (!crewAuth?.role ||
+          crewDisconnecting ||
+          crewLocationBusy) return;
+
+      crewLocationBusy = true;
+
+      const task = syncCrewLocations();
+
+      crewLocationTask = task;
+
+      task.finally(() => {
+        if (crewLocationTask === task) {
+          crewLocationTask = null;
+          crewLocationBusy = false;
         }
+      });
+    }
+
+    async function syncCrewLocations() {
+      const auth = crewAuth;
+
+      if (!auth || crewDisconnecting) return;
+
+      const path =
+        `groups/${encodeURIComponent(auth.group)}/riders`;
+
+      try {
+        const fix = latestCrewGpsFix;
+
+        // Publish only a new and sufficiently fresh GPS fix.
+        if (
+          !isNativeCrewPlatform() &&
+          fix &&
+          Date.now() - fix.timestamp >= 0 &&
+          Date.now() - fix.timestamp <= CREW_GPS_MAX_AGE_MS &&
+          fix.timestamp > lastPublishedGpsTimestamp
+        ) {
+          const rider = {
+            uid: auth.uid,
+            name: auth.name,
+            role: auth.role,
+            lat: fix.lat,
+            lon: fix.lon,
+            speed: fix.speed,
+            place: document.getElementById(
+              'liveLocationName'
+            ).textContent,
+            status: 'online',
+            updatedAt: fix.timestamp
+          };
+
+          await crewDbRequest(
+            `${path}/${encodeURIComponent(auth.uid)}`,
+            'PATCH',
+            rider
+          );
+
+          if (crewAuth !== auth || crewDisconnecting) return;
+
+          lastPublishedGpsTimestamp = fix.timestamp;
+        }
+
+        if (crewAuth !== auth || crewDisconnecting) return;
+
+        // Download only rider locations, not the entire group.
+        const riders = await crewDbRequest(path, 'GET');
+
+        if (crewAuth !== auth || crewDisconnecting) return;
+
+        latestCrewRiders = riders || {};
+
+        crewLastData = {
+          ...(crewLastData || {}),
+          riders: latestCrewRiders
+        };
+
+        window.rideNavigation?.updateCrew(latestCrewRiders);
 
         if (crewLeafletMap) {
-             renderCrewMap(crewLastData.riders || {});
+          renderCrewMap(latestCrewRiders);
         }
-        renderCrewSeparationAlerts(crewLastData.riders || {});
+
+        renderCrewSeparationAlerts(latestCrewRiders);
+
+      } catch (error) {
+        if (crewAuth === auth && !crewDisconnecting) {
+          console.warn('Live crew location sync:', error.message);
+        }
+      }
+    }
+
+    async function syncCrewCycle() {
+      if (!crewAuth || crewSyncBusy || crewDisconnecting) return;
+      const auth = crewAuth;
+      crewSyncBusy = true;
+      try {
+        const data = await crewDbRequest(`groups/${encodeURIComponent(crewAuth.group)}`, 'GET');
+        if (crewAuth !== auth || crewDisconnecting) return;
+
+        crewLastData = {
+          ...(data || {}),
+          riders: latestCrewRiders || data?.riders || {}
+        };
+
         renderCrewRoster(crewLastData.riders || {}, crewLastData.meta || {}, crewLastData.checkins || {});
         renderCrewChat(crewLastData.chat || {});
         renderCrewPolls(crewLastData.polls || {});
@@ -2760,7 +3531,8 @@ async function crewDbRequest(path, method = 'GET', body = undefined) {
       }
       document.getElementById('leaderDistanceText').textContent = separation === null ? '-- km' : `${separation.toFixed(1)} km`;
       const alertBox = document.getElementById('crewAlertBox');
-      if (separation !== null && separation > 2) { alertBox.classList.remove('hidden'); alertBox.textContent = `⚠ You are ${separation.toFixed(1)} km from the ride leader. Regroup safely when possible.`; }
+      if (crewAuth?.role === 'leader' &&
+          separation !== null && separation > 2) { alertBox.classList.remove('hidden'); alertBox.textContent = `⚠ You are ${separation.toFixed(1)} km from the ride leader. Regroup safely when possible.`; }
       else { alertBox.classList.add('hidden'); }
       if (!all.length) { container.innerHTML = '<p class="text-[11px] text-zinc-400">No riders have shared a location yet.</p>'; return; }
       all.sort((a,b) => (a.uid === leaderUid ? -1 : b.uid === leaderUid ? 1 : 0));
@@ -3056,7 +3828,162 @@ async function rejectCrewRequest(uid) {
       showToast('🆘 Emergency GPS message copied!');
     }
 
+    function stopCrewSyncTimers() {
+      clearInterval(crewLocationInterval);
+      clearInterval(crewSyncInterval);
+      clearInterval(crewRefreshTimer);
+
+      crewLocationInterval = null;
+      crewSyncInterval = null;
+      crewRefreshTimer = null;
+    }
+
+    async function cleanupFailedCrewSession(auth) {
+      if (crewAuth !== auth) return;
+
+      crewDisconnecting = true;
+      stopCrewSyncTimers();
+
+      try {
+        await stopNativeCrewSharing();
+
+        if (crewLocationTask) {
+          await crewLocationTask.catch(() => {});
+        }
+
+      } finally {
+        if (crewAuth === auth) {
+          crewAuth = null;
+          crewLastData = null;
+          latestCrewRiders = null;
+          lastPublishedGpsTimestamp = 0;
+
+          localStorage.removeItem('munnar_crew_auth');
+
+          window.rideNavigation?.updateCrew({});
+          setCrewConnectedUI(false);
+        }
+
+        crewDisconnecting = false;
+      }
+    }
+
+    async function restoreCrewSession() {
+      const auth = crewAuth;
+
+      if (!auth || crewDisconnecting) return;
+
+      try {
+        if (isNativeCrewPlatform()) {
+          const plugin = getNativeCrewPlugin();
+          const state = await plugin.getCrewSharingState();
+
+          if (state.configured) {
+            try {
+              await refreshFromNativeCrew(auth);
+              nativeCrewTokenOwner = auth;
+            } catch (error) {
+              await stopNativeCrewSharing();
+            }
+          }
+        }
+
+        await ensureCrewToken();
+
+        if (crewAuth !== auth) return;
+
+        const role = await crewDbRequest(
+          `groups/${encodeURIComponent(auth.group)}/members/${encodeURIComponent(auth.uid)}`,
+          'GET'
+        );
+
+        if (crewAuth !== auth) return;
+
+        if (role !== 'leader' && role !== 'crew') {
+          throw new Error('Crew membership is no longer approved.');
+        }
+
+        auth.role = role;
+
+        localStorage.setItem(
+          'munnar_crew_auth',
+          JSON.stringify(auth)
+        );
+
+        document.getElementById('leaderRequestsCard')
+          ?.classList.toggle('hidden', role !== 'leader');
+
+        if (crewSyncInterval) {
+          clearInterval(crewSyncInterval);
+        }
+
+        if (crewRefreshTimer) {
+          clearInterval(crewRefreshTimer);
+        }
+
+        await syncCrewCycle();
+
+        if (crewAuth !== auth || crewDisconnecting) return;
+
+        crewSyncInterval = setInterval(
+          syncCrewCycle,
+          10000
+        );
+
+        if (nativeCrewTokenOwner !== auth) {
+          await configureNativeCrewSharing(auth);
+        }
+
+        startCrewLocationSync();
+
+        crewRefreshTimer = setInterval(
+          () => refreshCrewToken().catch(error => {
+            console.warn('Token refresh failed:', error);
+          }),
+          3000000
+        );
+
+        document.getElementById('crewConnectionHelp')
+          .textContent = 'Saved crew session restored.';
+
+        if (role === 'leader') {
+          loadLeaderRequests().catch(console.warn);
+        }
+
+      } catch (error) {
+        if (crewAuth !== auth) return;
+
+        try {
+          await cleanupFailedCrewSession(auth);
+        } catch (cleanupError) {
+          console.warn('Native crew cleanup failed.');
+        }
+
+        document.getElementById('crewConnectionHelp')
+          .textContent =
+            'Unable to restore crew session. Sign in again or check your network.';
+
+        console.warn('Crew session restoration:', error.message);
+      }
+    }
+
     // ==================== BOOT INITIALIZATION ====================
+
+    window.addEventListener(
+      'load',
+      restoreNativeGpsState,
+      { once: true }
+    );
+
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (!document.hidden && !gpsToggleBusy) {
+          restoreNativeGpsState();
+        }
+      }
+    );
+
     renderChecklists();
     renderExpenses();
     renderRoutePlan(1);
@@ -3066,7 +3993,15 @@ async function rejectCrewRequest(uid) {
     refreshRiderAnalytics();
     if (crewAuth) {
       setCrewConnectedUI(false);
-      document.getElementById('crewConnectionHelp').textContent = 'Saved crew profile found. Sign in again if the session has expired; your password is never stored.';
+
+      document.getElementById('crewConnectionHelp')
+        .textContent = 'Restoring saved crew session...';
+
+      window.addEventListener(
+        'load',
+        restoreCrewSession,
+        { once: true }
+      );
     }
   </script>
   <script src="./crew-notifications.bundle.js"></script>

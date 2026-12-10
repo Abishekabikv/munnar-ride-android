@@ -293,8 +293,93 @@
     searchTimer = setTimeout(handleSearch, 500);
   }
 
+  function renderDestinationList() {
+    const container = $('navigationDestinationList');
+    if (!container) return;
+
+    container.replaceChildren();
+
+    state.destinations.forEach((destination, index) => {
+      const row = document.createElement('div');
+
+      row.className =
+        'flex items-center gap-2 rounded-lg bg-zinc-800 p-2';
+
+      const label = document.createElement('span');
+
+      label.className =
+        'flex-1 min-w-0 text-xs text-white truncate';
+
+      label.textContent =
+        `${index + 1}. ${destination.name || 'Destination'}`;
+
+      row.appendChild(label);
+
+      const controls = [
+        ['↑', 'Move stop up', -1, index === 0],
+        ['↓', 'Move stop down', 1,
+          index === state.destinations.length - 1],
+        ['✕', 'Remove stop', 0, false]
+      ];
+
+      controls.forEach(([symbol, title, direction, disabled]) => {
+        const button = document.createElement('button');
+
+        button.type = 'button';
+        button.textContent = symbol;
+        button.title = title;
+        button.setAttribute('aria-label', title);
+
+        button.className =
+          'rounded-lg bg-zinc-700 text-white w-9 h-9 font-bold disabled:opacity-30';
+
+        button.disabled = disabled || state.navigating ||
+          state.calculatingRoute || state.clearingRoute;
+
+        button.addEventListener('click', async () => {
+          if (state.calculatingRoute ||
+              state.clearingRoute ||
+              state.navigating) return;
+
+          if (direction === 0) {
+            if (state.destinations.length === 1) {
+              await clearRoute();
+              return;
+            }
+
+            state.destinations.splice(index, 1);
+          } else {
+            const target = index + direction;
+
+            if (target < 0 ||
+                target >= state.destinations.length) return;
+
+            [state.destinations[index],
+             state.destinations[target]] =
+            [state.destinations[target],
+             state.destinations[index]];
+          }
+
+          state.activeRoute = null;
+          $('navigationStartButton').disabled = true;
+
+          $('navigationStopCount').textContent =
+            `${state.destinations.length} destination(s)`;
+
+          renderDestinationList();
+          await calculateRoute();
+          renderDestinationList();
+        });
+
+        row.appendChild(button);
+      });
+
+      container.appendChild(row);
+    });
+  }
+
   function addDestination(destination) {
-    if (state.calculatingRoute) {
+    if (state.calculatingRoute || state.clearingRoute) {
       setStatus('Please wait for the current route calculation.');
       return;
     }
@@ -305,13 +390,29 @@
       return;
     }
 
-    state.destinations.push(destination);
+    const addingStop = document.body.classList.contains(
+      'navigation-add-stop-active'
+    );
+
+    if (addingStop) {
+      state.destinations.push(destination);
+    } else {
+      state.destinations = [destination];
+    }
+
+    state.activeRoute = null;
+    $('navigationStartButton').disabled = true;
+
     document.body.classList.remove('navigation-add-stop-active');
     $('navigationRoutePanel').classList.remove('hidden');
     $('navigationStopCount').textContent =
       `${state.destinations.length} destination(s)`;
 
-    setStatus(`Added ${destination.name}. Calculating motorcycle route...`);
+    renderDestinationList();
+
+    setStatus(
+      `${addingStop ? 'Added stop' : 'Selected'}: ${destination.name}. Calculating motorcycle route...`
+    );
     calculateRoute();
   }
 
@@ -329,6 +430,8 @@
   }
 
   async function calculateRoute() {
+    updateArrivalTime(null);
+
     const map = getContext().map;
 
     const nativeMap = Boolean(window.googleNavigation?.isAvailable());
@@ -388,6 +491,8 @@
             ? 'Remaining route updated.'
             : 'Press START RIDE to begin guidance.';
 
+        updateArrivalTime(result.durationSeconds);
+
         setStatus('Google motorcycle route calculated successfully.');
 
       } catch (error) {
@@ -398,6 +503,7 @@
         );
       } finally {
         state.calculatingRoute = false;
+        renderDestinationList();
         $('navigationStartButton').disabled = !state.activeRoute;
         $('navigationAddStopButton').disabled = false;
       }
@@ -541,6 +647,7 @@
     }
 
     state.navigating = true;
+    renderDestinationList();
     document.body.classList.add('navigation-guidance-active');
     state.lastInstruction = -1;
 
@@ -568,10 +675,25 @@
     );
     $('navigationStartButton').classList.remove('hidden');
     $('navigationStopButton').classList.add('hidden');
+    renderDestinationList();
     setStatus('Navigation stopped.');
   }
 
-  function onPositionUpdate(lat, lon, accuracy, heading) {
+  function onPositionUpdate(lat, lon, accuracy, heading, speed) {
+    const speedElement = $('navigationLiveSpeed');
+
+    if (speedElement) {
+      const validSpeed =
+        Number.isFinite(speed) && speed >= 0 &&
+        Number.isFinite(accuracy) && accuracy <= 40;
+
+      speedElement.textContent = validSpeed
+        ? Math.round(speed * 3.6)
+        : '--';
+    }
+
+    state.lastSpeedFixAt = Date.now();
+
     // Refresh crew markers and direction filters on every GPS update.
     renderCrewMarkers();
 
@@ -579,6 +701,36 @@
     if (!Number.isFinite(accuracy) || accuracy > 40) return;
 
     // Live route progress and off-route recalculation will be added next.
+  }
+
+  function updateArrivalTime(durationSeconds) {
+    const element = $('navigationArrivalTime');
+    if (!element) return;
+
+    if (!Number.isFinite(durationSeconds) ||
+        durationSeconds < 0) {
+      element.textContent = '--';
+      return;
+    }
+
+    const now = new Date();
+    const arrival = new Date(
+      now.getTime() + durationSeconds * 1000
+    );
+
+    const time = arrival.toLocaleTimeString([], {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    });
+
+    element.textContent =
+      arrival.toDateString() === now.toDateString()
+        ? time
+        : `${arrival.toLocaleDateString([], {
+            day: 'numeric',
+            month: 'short'
+          })} ${time}`;
   }
 
   async function toggleVoice() {
@@ -593,6 +745,82 @@
         console.error('[Google Navigation] Voice setting failed:', error);
         setStatus('Could not update navigation voice setting.');
       }
+    }
+  }
+
+  async function clearRoute() {
+    if (state.calculatingRoute || state.clearingRoute) {
+      setStatus('Please wait for the current route operation.');
+      return;
+    }
+
+    state.clearingRoute = true;
+
+    try {
+      if (window.googleNavigation?.isAvailable()) {
+        await window.googleNavigation.clearRoute();
+      }
+
+      cancelSearchSession();
+      clearRouteLayers();
+
+      state.destinations = [];
+      renderDestinationList();
+      state.activeRoute = null;
+      state.navigating = false;
+      state.following = true;
+      state.lastInstruction = -1;
+
+      document.body.classList.remove(
+        'navigation-guidance-active',
+        'navigation-add-stop-active'
+      );
+
+      $('navigationStopCount').textContent = '0 destinations';
+      $('navigationRouteDistance').textContent = '-- km';
+      $('navigationRouteEta').textContent = '--';
+      updateArrivalTime(null);
+      $('navigationInstruction').textContent =
+        'Search for a new destination.';
+      $('navigationRemaining').textContent = '';
+
+      $('navigationStartButton').classList.remove('hidden');
+      $('navigationStartButton').disabled = true;
+      $('navigationStopButton').classList.add('hidden');
+      $('navigationRoutePanel').classList.add('hidden');
+
+      setStatus('Route cleared. Search for a new destination.');
+
+    } catch (error) {
+      console.error('[Navigation] Clear route:', error);
+      setStatus(error.message || 'Unable to clear route.');
+    } finally {
+      state.clearingRoute = false;
+    }
+  }
+
+  async function showFullRoute() {
+    if (!state.activeRoute || state.calculatingRoute) {
+      setStatus('Calculate a route first.');
+      return;
+    }
+
+    state.following = false;
+
+    try {
+      if (window.googleNavigation?.isAvailable()) {
+        await window.googleNavigation.showFullRoute();
+      } else if (state.routeLayer && getContext().map) {
+        getContext().map.fitBounds(
+          state.routeLayer.getBounds(),
+          { padding: [35, 35] }
+        );
+      }
+
+      setStatus('Route overview displayed.');
+    } catch (error) {
+      console.error('[Navigation] Route overview:', error);
+      setStatus(error.message || 'Route overview unavailable.');
     }
   }
 
@@ -659,25 +887,94 @@
     const panel = $('navigationCrewRiderDetails');
     if (!panel) return;
 
-    $('navigationCrewRiderName').textContent =
-      rider.name || 'Crew rider';
+    const context = getContext();
 
-    const status = rider.status === 'offline' ||
-      (rider.updatedAt &&
-       Date.now() - Number(rider.updatedAt) > 60000)
-      ? 'Offline / stale'
-      : 'Online';
+    const timestamp = Number(rider.updatedAt);
+    const validTimestamp =
+      Number.isFinite(timestamp) && timestamp > 0;
+
+    const age = validTimestamp
+      ? Math.max(0, Math.floor((Date.now() - timestamp) / 1000))
+      : null;
+
+    const offline = rider.status === 'offline';
+    const stale = age === null || age > 60;
+
+    const status = offline ? 'OFFLINE'
+      : stale ? 'STALE' : 'ONLINE';
+
+    const leader =
+      String(rider.role || '').toLowerCase() === 'leader';
+
+    const speed = Number(rider.speed);
 
     const distanceText = Number.isFinite(distance)
       ? distance >= 1000
-        ? `${(distance / 1000).toFixed(2)} km away`
-        : `${Math.round(distance)} m away`
-      : 'Distance unavailable';
+        ? `${(distance / 1000).toFixed(2)} km`
+        : `${Math.round(distance)} m`
+      : '--';
+
+    let direction = 'Unavailable';
+
+    if (Number.isFinite(distance) && distance < 15) {
+      direction = 'Nearby';
+    } else if (
+      Number.isFinite(context.latitude) &&
+      Number.isFinite(context.longitude) &&
+      Number.isFinite(context.heading) &&
+      rider.lat != null && rider.lon != null &&
+      Number.isFinite(Number(rider.lat)) &&
+      Number.isFinite(Number(rider.lon))
+    ) {
+      const bearing = bearingBetween(
+        context.latitude,
+        context.longitude,
+        Number(rider.lat),
+        Number(rider.lon)
+      );
+
+      const delta =
+        ((bearing - context.heading + 540) % 360) - 180;
+
+      direction = Math.abs(delta) <= 90
+        ? '↑ Ahead' : '↓ Behind';
+    }
+
+    const lastSeen = age === null ? 'Unknown'
+      : age < 60 ? `${age}s ago`
+      : age < 3600 ? `${Math.floor(age / 60)}m ago`
+      : `${Math.floor(age / 3600)}h ago`;
+
+    $('navigationCrewRiderName').textContent =
+      rider.name || 'Crew rider';
 
     $('navigationCrewRiderInfo').textContent =
-      `${rider.role || 'crew'} · ${status} · ${distanceText}`;
+      leader ? 'GROUP LEADER' : 'CREW MEMBER';
+
+    const statusElement = $('navigationRiderStatus');
+    statusElement.textContent = status;
+    statusElement.className = offline || stale
+      ? 'text-xs font-bold text-amber-400'
+      : 'text-xs font-bold text-emerald-400';
+
+    $('navigationRiderSpeed').textContent =
+      !offline && !stale && rider.speed != null &&
+      Number.isFinite(speed) && speed >= 0
+        ? `${Math.round(speed)} km/h` : '-- km/h';
+
+    $('navigationRiderDistance').textContent = distanceText;
+    $('navigationRiderDirection').textContent = direction;
+    $('navigationRiderLastSeen').textContent = lastSeen;
+
+    $('navigationRiderPlace').textContent =
+      rider.place || 'Location unavailable';
 
     panel.classList.remove('hidden');
+  }
+
+  function closeCrewRiderDetails() {
+    state.selectedCrewUid = null;
+    $('navigationCrewRiderDetails')?.classList.add('hidden');
   }
 
   function renderCrewMarkers() {
@@ -698,6 +995,9 @@
 
     Object.entries(state.crewRiders || {}).forEach(([uid, rider]) => {
       if (!rider || uid === context.uid) return;
+
+      if (rider.lat == null || rider.lon == null ||
+          rider.lat === '' || rider.lon === '') return;
 
       const lat = Number(rider.lat);
       const lon = Number(rider.lon);
@@ -733,6 +1033,11 @@
 
       visible.add(uid);
       visibleCount++;
+
+      if (state.selectedCrewUid === uid) {
+        showCrewRiderDetails(uid, rider, distance);
+      }
+
 
       const stale = rider.status === 'offline' ||
         (rider.updatedAt &&
@@ -800,6 +1105,11 @@
         marker.setIcon(icon);
       }
     });
+
+    if (state.selectedCrewUid &&
+        !visible.has(state.selectedCrewUid)) {
+      closeCrewRiderDetails();
+    }
 
     if (nativeMap) {
       window.googleNavigation.updateCrewMarkers(nativeMarkers)
@@ -876,6 +1186,7 @@
     if (window.googleNavigation?.isAvailable()) {
       window.googleNavigation.onDestinationArrival(data => {
         const reached = state.destinations.shift();
+        renderDestinationList();
 
         $('navigationStopCount').textContent =
           `${state.destinations.length} destination(s)`;
@@ -915,6 +1226,7 @@
             data.durationSeconds >= 0) {
           $('navigationRouteEta').textContent =
             formatDuration(data.durationSeconds);
+          updateArrivalTime(data.durationSeconds);
         }
       });
     }
@@ -937,6 +1249,16 @@
     $('navigationStopButton').addEventListener('click', stopNavigation);
     $('navigationVoiceButton').addEventListener('click', toggleVoice);
     $('navigationRecenterButton').addEventListener('click', recenter);
+    $('navigationRiderClose').addEventListener(
+      'click', closeCrewRiderDetails
+    );
+
+    $('navigationOverviewButton').addEventListener(
+      'click', showFullRoute
+    );
+    $('navigationClearButton').addEventListener(
+      'click', clearRoute
+    );
 
     $('navigationAddStopButton').addEventListener('click', () => {
       document.body.classList.add('navigation-add-stop-active');

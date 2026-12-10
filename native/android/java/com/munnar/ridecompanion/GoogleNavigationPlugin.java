@@ -18,6 +18,9 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 import com.google.android.gms.maps.GoogleMap;
+import com.google.android.gms.maps.CameraUpdateFactory;
+import com.google.android.gms.maps.model.LatLngBounds;
+import com.google.android.libraries.navigation.RouteSegment;
 import com.google.android.gms.maps.GoogleMap.CameraPerspective;
 import com.google.android.gms.maps.model.BitmapDescriptorFactory;
 import com.google.android.gms.maps.model.LatLng;
@@ -399,7 +402,7 @@ public class GoogleNavigationPlugin extends Plugin {
                                         CameraPerspective.TILTED
                                     );
                                 } else {
-                                    navigationFragment.showRouteOverview();
+                                    fitFullRoute(map);
                                 }
                             } catch (Exception error) {
                                 android.util.Log.w(
@@ -594,6 +597,47 @@ public class GoogleNavigationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void clearRoute(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (navigator == null) {
+                    call.reject("Navigation is not ready.");
+                    return;
+                }
+
+                guidanceActive = false;
+                routeReady = false;
+                remainingWaypoints = 0;
+
+                navigator.removeArrivalListener(arrivalListener);
+
+                navigator.removeRemainingTimeOrDistanceChangedListener(
+                    routeProgressListener
+                );
+
+                navigator.stopGuidance();
+                navigator.clearDestinations();
+
+                if (navigationFragment != null) {
+                    navigationFragment.setHeaderEnabled(false);
+                    navigationFragment.setEtaCardEnabled(false);
+
+                    navigationFragment.getMapAsync(map -> {
+                        map.followMyLocation(
+                            CameraPerspective.TILTED
+                        );
+                    });
+                }
+
+                call.resolve();
+
+            } catch (Exception error) {
+                call.reject("Unable to clear route.", error);
+            }
+        });
+    }
+
+    @PluginMethod
     public void stopGuidance(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             try {
@@ -649,6 +693,71 @@ public class GoogleNavigationPlugin extends Plugin {
                 .setGuidanceMode(mode)
                 .build()
         );
+    }
+
+    private void fitFullRoute(GoogleMap map) {
+        if (navigator == null || !routeReady) {
+            throw new IllegalStateException("No route available.");
+        }
+
+        List<RouteSegment> segments = navigator.getRouteSegments();
+
+        LatLngBounds.Builder bounds = new LatLngBounds.Builder();
+        int pointCount = 0;
+
+        if (segments != null) {
+            for (RouteSegment segment : segments) {
+                if (segment == null) continue;
+
+                List<LatLng> points = segment.getLatLngs();
+
+                if (points == null) continue;
+
+                for (LatLng point : points) {
+                    if (point == null) continue;
+                    bounds.include(point);
+                    pointCount++;
+                }
+            }
+        }
+
+        if (pointCount < 2) {
+            navigationFragment.showRouteOverview();
+            return;
+        }
+
+        int padding = Math.round(
+            32 * getContext().getResources()
+                .getDisplayMetrics().density
+        );
+
+        map.moveCamera(
+            CameraUpdateFactory.newLatLngBounds(
+                bounds.build(), padding
+            )
+        );
+    }
+
+    @PluginMethod
+    public void showFullRoute(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (navigationFragment == null ||
+                !mapReady || !routeReady) {
+                call.reject("Calculate a route first.");
+                return;
+            }
+
+            navigationFragment.getMapAsync(map -> {
+                try {
+                    fitFullRoute(map);
+                    call.resolve();
+                } catch (Exception error) {
+                    call.reject(
+                        "Unable to display full route.", error
+                    );
+                }
+            });
+        });
     }
 
     @PluginMethod
