@@ -130,6 +130,58 @@
     );
   }
 
+  let handlingNavigationOpen = false;
+
+  async function handleNavigationOpenRequest() {
+    if (!plugin || handlingNavigationOpen) return;
+    if (document.visibilityState === 'hidden') return;
+
+    handlingNavigationOpen = true;
+
+    try {
+      if (typeof window.openMotorcycleNavigation !== 'function') {
+        return;
+      }
+
+      const result =
+        await plugin.consumeNavigationOpenRequest();
+
+      if (!result?.pending) return;
+
+      const screen = document.getElementById(
+        'motorcycleNavigationScreen'
+      );
+
+      if (screen && !screen.classList.contains('hidden')) {
+        await window.rideNavigation?.restoreNavigationState();
+        return;
+      }
+
+      await window.openMotorcycleNavigation();
+
+    } catch (error) {
+      console.error('[Navigation Resume]', error);
+    } finally {
+      handlingNavigationOpen = false;
+    }
+  }
+
+  window.addEventListener(
+    'load', handleNavigationOpenRequest
+  );
+
+  window.addEventListener(
+    'focus', handleNavigationOpenRequest
+  );
+
+  document.addEventListener(
+    'visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        handleNavigationOpenRequest();
+      }
+    }
+  );
+
   window.googleNavigation = {
     isAvailable: () => Boolean(plugin),
 
@@ -150,7 +202,9 @@
       return plugin.setDestinations({
         destinations: destinations.map(item => ({
           lat: Number(item.lat),
-          lon: Number(item.lon)
+          lon: Number(item.lon),
+          name: String(item.name || 'Destination'),
+          address: String(item.address || '')
         }))
       });
     },

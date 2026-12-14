@@ -630,6 +630,20 @@
   }
 
   async function startNavigation() {
+    if (state.startingNavigation || state.navigating) return;
+
+    state.startingNavigation = true;
+    $('navigationStartButton').disabled = true;
+
+    try {
+      await startNavigationInternal();
+    } finally {
+      state.startingNavigation = false;
+      $('navigationStartButton').disabled = !state.activeRoute;
+    }
+  }
+
+  async function startNavigationInternal() {
     if (!state.activeRoute || !state.destinations.length) {
       setStatus('Calculate a route before starting navigation.');
       return;
@@ -637,6 +651,14 @@
 
     if (window.googleNavigation?.isAvailable()) {
       try {
+        setStatus('Starting Live GPS...');
+
+        if (typeof window.ensureLiveGpsStarted !== 'function') {
+          throw new Error('Live GPS startup is unavailable.');
+        }
+
+        await window.ensureLiveGpsStarted();
+
         setStatus('Starting Google two-wheeler navigation...');
         await window.googleNavigation.startGuidance();
       } catch (error) {
@@ -743,15 +765,42 @@
         state.voiceEnabled = native.voiceEnabled;
       }
 
-      // Recover safely if native and JavaScript route states disagree.
-      if (native.routeReady !== Boolean(state.activeRoute)) {
-        await clearRoute();
-        return;
-      }
+      // Native guidance is authoritative.
+      // Never clear an SDK route during state recovery.
+      state.navigating = native.guidanceActive === true;
 
-      state.navigating = Boolean(
-        native.guidanceActive && state.activeRoute
-      );
+      if (native.routeReady || state.navigating) {
+        if (Array.isArray(native.destinations) &&
+            native.destinations.length) {
+          state.destinations = native.destinations;
+        }
+
+        $('navigationStopCount').textContent =
+          `${state.destinations.length} destination(s)`;
+
+        if (Number.isFinite(native.distanceMeters) &&
+            native.distanceMeters >= 0) {
+          $('navigationRouteDistance').textContent =
+            `${(native.distanceMeters / 1000).toFixed(1)} km`;
+        }
+
+        if (Number.isFinite(native.durationSeconds) &&
+            native.durationSeconds >= 0) {
+          $('navigationRouteEta').textContent =
+            formatDuration(native.durationSeconds);
+
+          updateArrivalTime(native.durationSeconds);
+        }
+
+        if (!state.activeRoute) {
+          state.activeRoute = {
+            provider: 'google',
+            destinationCount: native.remainingWaypoints || 0
+          };
+        }
+      } else {
+        state.activeRoute = null;
+      }
     }
 
     document.body.classList.toggle(
@@ -767,7 +816,9 @@
       'hidden', state.navigating
     );
 
-    $('navigationStartButton').disabled = !state.activeRoute;
+    $('navigationStartButton').disabled =
+      !state.activeRoute || !state.destinations.length ||
+      state.navigating;
 
     $('navigationStopButton').classList.toggle(
       'hidden', !state.navigating

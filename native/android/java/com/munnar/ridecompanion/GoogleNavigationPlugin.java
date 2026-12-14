@@ -1,6 +1,8 @@
 package com.munnar.ridecompanion;
 
 import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.RectF;
@@ -61,10 +63,73 @@ public class GoogleNavigationPlugin extends Plugin {
     private Navigator navigator;
     private PluginCall pendingShowCall;
     private boolean voiceEnabled = true;
+
+    private static final String NAV_PREFS = "ride_navigation";
+    private static final String PREF_VOICE = "voice_enabled";
+
+    private void restoreVoicePreference() {
+        voiceEnabled = getContext()
+            .getSharedPreferences(NAV_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(PREF_VOICE, true);
+    }
+
+    private void saveVoicePreference() {
+        getContext()
+            .getSharedPreferences(NAV_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(PREF_VOICE, voiceEnabled)
+            .apply();
+    }
+    public static final String ACTION_OPEN_NAVIGATION =
+        "com.munnar.ridecompanion.OPEN_NAVIGATION";
+
+    private static boolean notificationConfigured = false;
+
+    private void configureNavigationNotification() {
+        if (notificationConfigured) return;
+
+        Intent resumeIntent = new Intent(
+            getContext(), MainActivity.class
+        );
+
+        resumeIntent.setAction(ACTION_OPEN_NAVIGATION);
+
+        resumeIntent.setFlags(
+            Intent.FLAG_ACTIVITY_CLEAR_TOP |
+            Intent.FLAG_ACTIVITY_SINGLE_TOP
+        );
+
+        try {
+            NavigationApi.initForegroundServiceManagerMessageAndIntent(
+                getActivity().getApplication(),
+                null,
+                "Munnar Ride Companion",
+                resumeIntent
+            );
+
+            notificationConfigured = true;
+
+        } catch (Exception error) {
+            android.util.Log.w(
+                "GoogleNavigation",
+                "Navigation notification configuration unavailable",
+                error
+            );
+        }
+    }
+
     private boolean mapReady = false;
     private boolean routeReady = false;
     private int remainingWaypoints = 0;
+    private final List<JSONObject> routeDestinations =
+        new ArrayList<>();
     private boolean guidanceActive = false;
+
+    private boolean syncGuidanceState() {
+        guidanceActive =
+            navigator != null && navigator.isGuidanceRunning();
+        return guidanceActive;
+    }
 
     private final Navigator.RemainingTimeOrDistanceChangedListener
         routeProgressListener = () -> publishRouteProgress();
@@ -73,6 +138,10 @@ public class GoogleNavigationPlugin extends Plugin {
         if (!guidanceActive || remainingWaypoints <= 0) return;
 
         remainingWaypoints--;
+
+        if (!routeDestinations.isEmpty()) {
+            routeDestinations.remove(0);
+        }
 
         boolean completed = remainingWaypoints == 0;
 
@@ -191,7 +260,7 @@ public class GoogleNavigationPlugin extends Plugin {
 
             if (navigator != null) {
                 if (mapReady) {
-                    navigationFragment.setHeaderEnabled(guidanceActive);
+                    navigationFragment.setHeaderEnabled(syncGuidanceState());
                     navigationFragment.setEtaCardEnabled(false);
                     applyAudioSettings();
                     publishRouteProgress();
@@ -202,14 +271,18 @@ public class GoogleNavigationPlugin extends Plugin {
                 return;
             }
 
+            configureNavigationNotification();
+
             NavigationApi.getNavigator(
                 getActivity(),
                 new NavigationApi.NavigatorListener() {
                     @Override
                     public void onNavigatorReady(Navigator readyNavigator) {
                         navigator = readyNavigator;
+                        restoreVoicePreference();
+                        syncGuidanceState();
 
-                        navigationFragment.setHeaderEnabled(false);
+                        navigationFragment.setHeaderEnabled(guidanceActive);
                         navigationFragment.setEtaCardEnabled(false);
                         navigationFragment.setRecenterButtonEnabled(false);
 
@@ -353,6 +426,11 @@ public class GoogleNavigationPlugin extends Plugin {
             return;
         }
 
+        if (syncGuidanceState()) {
+            call.reject("Stop navigation before modifying destinations.");
+            return;
+        }
+
         JSArray destinations = call.getArray("destinations");
 
         if (destinations == null || destinations.length() == 0) {
@@ -361,6 +439,8 @@ public class GoogleNavigationPlugin extends Plugin {
         }
 
         List<Waypoint> waypoints = new ArrayList<>();
+        List<JSONObject> requestedDestinations =
+            new ArrayList<>();
 
         try {
             for (int i = 0; i < destinations.length(); i++) {
@@ -378,6 +458,18 @@ public class GoogleNavigationPlugin extends Plugin {
                 waypoints.add(
                     Waypoint.builder().setLatLng(lat, lon).build()
                 );
+
+                JSONObject destination = new JSONObject();
+                destination.put("lat", lat);
+                destination.put("lon", lon);
+                destination.put(
+                    "name", item.optString("name", "Destination")
+                );
+                destination.put(
+                    "address", item.optString("address", "")
+                );
+
+                requestedDestinations.add(destination);
             }
         } catch (Exception error) {
             call.reject("Could not read destination coordinates.", error);
@@ -397,11 +489,13 @@ public class GoogleNavigationPlugin extends Plugin {
                         == Navigator.RouteStatus.OK) {
                     routeReady = true;
                     remainingWaypoints = waypoints.size();
+                    routeDestinations.clear();
+                    routeDestinations.addAll(requestedDestinations);
 
                     if (navigationFragment != null) {
                         navigationFragment.getMapAsync(map -> {
                             try {
-                                if (guidanceActive) {
+                                if (syncGuidanceState()) {
                                     map.followMyLocation(
                                         CameraPerspective.TILTED
                                     );
@@ -560,6 +654,12 @@ public class GoogleNavigationPlugin extends Plugin {
                     return;
                 }
 
+                if (syncGuidanceState()) {
+                    applyAudioSettings();
+                    call.resolve();
+                    return;
+                }
+
                 applyAudioSettings();
                 navigator.removeRemainingTimeOrDistanceChangedListener(
                     routeProgressListener
@@ -573,8 +673,8 @@ public class GoogleNavigationPlugin extends Plugin {
                 navigator.removeArrivalListener(arrivalListener);
                 navigator.addArrivalListener(arrivalListener);
 
-                guidanceActive = true;
                 navigator.startGuidance();
+                syncGuidanceState();
                 applyAudioSettings();
 
                 navigator.addRemainingTimeOrDistanceChangedListener(
@@ -596,6 +696,7 @@ public class GoogleNavigationPlugin extends Plugin {
                 call.resolve();
 
             } catch (Exception error) {
+                syncGuidanceState();
                 call.reject("Unable to start Google guidance.", error);
             }
         });
@@ -613,6 +714,7 @@ public class GoogleNavigationPlugin extends Plugin {
                 guidanceActive = false;
                 routeReady = false;
                 remainingWaypoints = 0;
+                routeDestinations.clear();
 
                 navigator.removeArrivalListener(arrivalListener);
 
@@ -656,6 +758,7 @@ public class GoogleNavigationPlugin extends Plugin {
                     );
 
                     navigator.stopGuidance();
+                    syncGuidanceState();
 
                     if (navigationFragment != null) {
                         navigationFragment.setHeaderEnabled(false);
@@ -688,6 +791,7 @@ public class GoogleNavigationPlugin extends Plugin {
                 }
 
                 JSObject result = new JSObject();
+                saveVoicePreference();
                 result.put("muted", !voiceEnabled);
                 result.put("voiceEnabled", voiceEnabled);
                 call.resolve(result);
@@ -698,14 +802,61 @@ public class GoogleNavigationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void consumeNavigationOpenRequest(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            boolean pending = false;
+
+            if (getActivity() instanceof MainActivity) {
+                pending = ((MainActivity) getActivity())
+                    .consumeNavigationOpenRequest();
+            }
+
+            JSObject result = new JSObject();
+            result.put("pending", pending);
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
     public void getNavigationState(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             JSObject result = new JSObject();
             result.put("mapReady", mapReady);
             result.put("routeReady", routeReady);
-            result.put("guidanceActive", guidanceActive);
+            result.put("guidanceActive", syncGuidanceState());
             result.put("voiceEnabled", voiceEnabled);
             result.put("remainingWaypoints", remainingWaypoints);
+
+            JSArray destinations = new JSArray();
+
+            for (JSONObject destination : routeDestinations) {
+                destinations.put(destination);
+            }
+
+            result.put("destinations", destinations);
+
+            if (navigator != null &&
+                    (routeReady || guidanceActive)) {
+                try {
+                    List<TimeAndDistance> estimates =
+                        navigator.getTimeAndDistanceList();
+
+                    if (estimates != null && !estimates.isEmpty()) {
+                        TimeAndDistance total =
+                            estimates.get(estimates.size() - 1);
+
+                        result.put("distanceMeters", total.getMeters());
+                        result.put("durationSeconds", total.getSeconds());
+                    }
+                } catch (Exception error) {
+                    android.util.Log.w(
+                        "GoogleNavigation",
+                        "Route recovery estimates unavailable",
+                        error
+                    );
+                }
+            }
+
             call.resolve(result);
         });
     }
@@ -720,6 +871,8 @@ public class GoogleNavigationPlugin extends Plugin {
         navigator.setAudioGuidanceSettings(
             AudioGuidanceSettings.builder()
                 .setGuidanceMode(mode)
+                .setBluetoothAudioEnabled(voiceEnabled)
+                .setVibrationEnabled(voiceEnabled)
                 .build()
         );
     }

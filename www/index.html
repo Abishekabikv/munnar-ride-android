@@ -1200,6 +1200,8 @@
     let nativeGpsActive = false;
     let gpsToggleBusy = false;
     let nativeGpsListenersReady = false;
+    let nativeGpsInitPromise = null;
+    let nativeGpsStartPromise = null;
 
     let wakeLock = null;
     let currentLat = null;
@@ -2300,6 +2302,18 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
     }
 
     async function initializeNativeRideLocation() {
+      if (nativeGpsInitPromise) return nativeGpsInitPromise;
+
+      nativeGpsInitPromise = initializeNativeRideLocationInternal();
+
+      try {
+        return await nativeGpsInitPromise;
+      } finally {
+        nativeGpsInitPromise = null;
+      }
+    }
+
+    async function initializeNativeRideLocationInternal() {
       const capacitor = window.Capacitor;
 
       if (!capacitor?.isNativePlatform?.()) return false;
@@ -2407,13 +2421,95 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
       );
     }
 
+    async function ensureLiveGpsStarted() {
+      if (nativeGpsStartPromise) return nativeGpsStartPromise;
+
+      nativeGpsStartPromise = (async () => {
+        const available = await initializeNativeRideLocation();
+
+        if (!available) {
+          throw new Error('Native GPS is unavailable.');
+        }
+
+        const actual = await nativeRideLocation.getTrackingState();
+
+        if (actual.active === true) {
+          if (!nativeGpsActive) {
+            nativeGpsActive = true;
+            setLiveGpsActiveUI();
+          }
+          return true;
+        }
+
+        if (watchId !== null) {
+          navigator.geolocation.clearWatch(watchId);
+          watchId = null;
+        }
+
+        prevLat = null;
+        prevLon = null;
+        latestCrewGpsFix = null;
+
+        document.getElementById('gpsBtnLabel').textContent =
+          'Starting GPS...';
+
+        try {
+          await nativeRideLocation.startTracking();
+          await waitForNativeGpsStartup();
+
+          if (!nativeGpsActive) {
+            nativeGpsActive = true;
+            setLiveGpsActiveUI();
+          }
+
+          return true;
+        } catch (error) {
+          resetLiveGpsUI();
+          throw error;
+        }
+      })();
+
+      try {
+        return await nativeGpsStartPromise;
+      } finally {
+        nativeGpsStartPromise = null;
+      }
+    }
+
     async function toggleLiveGPS() {
-      if (gpsToggleBusy) return;
+      if (gpsToggleBusy || nativeGpsStartPromise) return;
 
       gpsToggleBusy = true;
 
       try {
+        if (window.Capacitor?.isNativePlatform?.()) {
+          await initializeNativeRideLocation();
+          const actual = await nativeRideLocation.getTrackingState();
+          nativeGpsActive = actual.active === true;
+        }
+
         if (nativeGpsActive) {
+          let navigationActive = Boolean(
+            window.rideNavigation?.getState()?.navigating
+          );
+
+          if (window.googleNavigation?.isAvailable()) {
+            const navigation =
+              await window.googleNavigation.getNavigationState();
+
+            navigationActive =
+              navigationActive || navigation.guidanceActive === true;
+          }
+
+          if (navigationActive) {
+            const confirmed = window.confirm(
+              'Navigation is active. Stopping Live GPS will pause ' +
+              'crew location sharing and ride statistics. Continue?'
+            );
+
+            if (!confirmed) return;
+          }
+
           await nativeRideLocation.stopTracking();
           resetLiveGpsUI();
           showToast('Native GPS stopped');
@@ -2437,23 +2533,7 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
           await initializeNativeRideLocation();
 
         if (useNative) {
-          document.getElementById('gpsBtnLabel')
-            .textContent = 'Starting GPS...';
-
-          try {
-            await nativeRideLocation.startTracking();
-            await waitForNativeGpsStartup();
-
-            if (!nativeGpsActive) {
-              nativeGpsActive = true;
-              setLiveGpsActiveUI();
-            }
-
-          } catch (error) {
-            resetLiveGpsUI();
-            throw error;
-          }
-
+          await ensureLiveGpsStarted();
           showToast('Native GPS tracking started');
           return;
         }
@@ -4083,7 +4163,8 @@ async function rejectCrewRequest(uid) {
     document.addEventListener(
       'visibilitychange',
       () => {
-        if (!document.hidden && !gpsToggleBusy) {
+        if (!document.hidden && !gpsToggleBusy &&
+            !nativeGpsStartPromise) {
           restoreNativeGpsState();
         }
       }
