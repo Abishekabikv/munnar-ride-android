@@ -245,6 +245,8 @@ public class GoogleNavigationPlugin extends Plugin {
             container.setVisibility(View.VISIBLE);
             getBridge().getWebView().setBackgroundColor(Color.TRANSPARENT);
 
+            configureNavigationNotification();
+
             if (navigationFragment == null) {
                 navigationFragment = NavigationFragment.newInstance();
 
@@ -270,8 +272,6 @@ public class GoogleNavigationPlugin extends Plugin {
                 }
                 return;
             }
-
-            configureNavigationNotification();
 
             NavigationApi.getNavigator(
                 getActivity(),
@@ -799,6 +799,24 @@ public class GoogleNavigationPlugin extends Plugin {
                 call.reject("Unable to change voice guidance.", error);
             }
         });
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+
+        if (intent != null &&
+                ACTION_OPEN_NAVIGATION.equals(intent.getAction())) {
+            notifyListeners(
+                "navigationOpenRequested", new JSObject(), true
+            );
+        }
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        notifyListeners("navigationActivityResumed", new JSObject());
     }
 
     @PluginMethod

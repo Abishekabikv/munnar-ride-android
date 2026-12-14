@@ -117,6 +117,20 @@
         handlingNavigationOpen = false;
       }
     }
+    if (plugin) {
+      plugin.addListener(
+        "navigationOpenRequested",
+        handleNavigationOpenRequest
+      ).catch((error) => {
+        console.error("[Navigation Intent Listener]", error);
+      });
+      plugin.addListener(
+        "navigationActivityResumed",
+        handleNavigationOpenRequest
+      ).catch((error) => {
+        console.error("[Navigation Resume Listener]", error);
+      });
+    }
     window.addEventListener(
       "load",
       handleNavigationOpenRequest

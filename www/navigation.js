@@ -436,9 +436,12 @@
 
     const nativeMap = Boolean(window.googleNavigation?.isAvailable());
 
-    if ((!map && !nativeMap) ||
+    // Native Google Navigation uses its own location provider.
+    // Live GPS is required only for browser-based routing.
+    if (!nativeMap && (
+        !map ||
         !Number.isFinite(getContext().latitude) ||
-        !Number.isFinite(getContext().longitude)) {
+        !Number.isFinite(getContext().longitude))) {
       setStatus('Waiting for a valid GPS location before routing.');
       return;
     }

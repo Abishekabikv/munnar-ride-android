@@ -323,7 +323,7 @@
       updateArrivalTime(null);
       const map = getContext().map;
       const nativeMap = Boolean(window.googleNavigation?.isAvailable());
-      if (!map && !nativeMap || !Number.isFinite(getContext().latitude) || !Number.isFinite(getContext().longitude)) {
+      if (!nativeMap && (!map || !Number.isFinite(getContext().latitude) || !Number.isFinite(getContext().longitude))) {
         setStatus("Waiting for a valid GPS location before routing.");
         return;
       }
