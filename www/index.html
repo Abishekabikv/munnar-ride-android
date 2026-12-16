@@ -350,7 +350,7 @@
         ontoggle="if(this.open) refreshFirebaseDiagnostics()">
 
         <summary class="cursor-pointer text-sm font-extrabold text-emerald-400">
-          🛠 GPS &amp; Firebase Diagnostics
+          🛠 GPS, Firebase &amp; Navigation Diagnostics
         </summary>
 
         <pre id="firebaseDiagnosticsOutput"
@@ -1942,17 +1942,32 @@ window.getMotorcycleNavigationContext = () => ({
   map: motorcycleNavigationLeafletMap
 });
 
+let navigationOpening = false;
+
 async function openMotorcycleNavigation() {
+  if (navigationOpening) return;
+
+  navigationOpening = true;
+
+  try {
+    await openMotorcycleNavigationInternal();
+  } finally {
+    navigationOpening = false;
+  }
+}
+
+async function openMotorcycleNavigationInternal() {
   const screen = document.getElementById('motorcycleNavigationScreen');
-  screen.classList.remove('hidden');
 
   // Android: show the native Google Navigation map behind the existing UI.
   if (window.googleNavigation?.isAvailable()) {
     document.body.classList.add('native-navigation-active');
 
     try {
+      showToast('Initializing Google Navigation...');
       await window.googleNavigation.showMap();
       await window.rideNavigation?.restoreNavigationState?.();
+      screen.classList.remove('hidden');
 
       document.getElementById('motorcycleNavigationStatus').textContent =
         window.rideNavigation?.getState()?.navigating
@@ -1966,14 +1981,30 @@ async function openMotorcycleNavigation() {
       }
     } catch (error) {
       console.error('[Google Navigation] Map initialization failed:', error);
-      document.body.classList.remove('native-navigation-active');
+
       screen.classList.add('hidden');
-      showToast(error?.message || 'Google Navigation could not start.', 'error');
+      document.body.classList.remove('native-navigation-active');
+
+      try {
+        await window.googleNavigation.hideMap();
+      } catch (cleanupError) {
+        console.error(
+          '[Google Navigation] Recovery cleanup failed:',
+          cleanupError
+        );
+      }
+
+      showToast(
+        error?.message || 'Google Navigation could not start.',
+        'error'
+      );
     }
     return;
   }
 
   // Browser fallback: retain the existing Leaflet map.
+  screen.classList.remove('hidden');
+
   if (typeof L === 'undefined') {
     showToast('Map library unavailable', 'error');
     screen.classList.add('hidden');
@@ -2279,6 +2310,41 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
           'Last error: ' + d.lastError,
           'Last skip reason: ' + d.lastSkipReason
         ];
+
+        lines.push('', 'GOOGLE NAVIGATION DIAGNOSTICS',
+          '-----------------------------');
+
+        try {
+          const navigationPlugin =
+            capacitor.registerPlugin('GoogleNavigation');
+
+          const n =
+            await navigationPlugin.getNavigationDiagnostics();
+
+          lines.push(
+            'Initialization attempts: ' + n.attempts,
+            'Successful initializations: ' + n.successes,
+            'Failed initializations: ' + n.failures,
+            'Unfinished attempts: ' + Math.max(
+              0, n.attempts - n.successes - n.failures
+            ),
+            '',
+            'Navigator ready: ' + (n.navigatorReady ? 'Yes' : 'No'),
+            'Map ready: ' + (n.mapReady ? 'Yes' : 'No'),
+            'Route ready: ' + (n.routeReady ? 'Yes' : 'No'),
+            'Initializing: ' + (n.initializing ? 'Yes' : 'No'),
+            '',
+            'Last stage: ' + n.lastStage,
+            'Last event: ' + formatTime(n.lastEventAt),
+            'Last failure stage: ' + n.lastFailureStage,
+            'Last failure: ' + formatTime(n.lastFailureAt),
+            'Last SDK error: ' + (
+              n.lastSdkError >= 0 ? n.lastSdkError : 'None'
+            )
+          );
+        } catch (navigationError) {
+          lines.push('Navigation diagnostics unavailable.');
+        }
 
         output.textContent = lines.join('\n');
         status.textContent = 'Updated: ' + new Date().toLocaleTimeString();

@@ -67,6 +67,82 @@ public class GoogleNavigationPlugin extends Plugin {
     private static final String NAV_PREFS = "ride_navigation";
     private static final String PREF_VOICE = "voice_enabled";
 
+    private android.content.SharedPreferences navigationDiagnostics() {
+        return getContext().getSharedPreferences(
+            "navigation_diagnostics", Context.MODE_PRIVATE
+        );
+    }
+
+    private void recordNavigationStage(String stage) {
+        navigationDiagnostics().edit()
+            .putString("lastStage", stage)
+            .putLong("lastEventAt", System.currentTimeMillis())
+            .commit();
+    }
+
+    private void recordNavigationAttempt() {
+        android.content.SharedPreferences prefs = navigationDiagnostics();
+
+        prefs.edit()
+            .putInt("attempts", prefs.getInt("attempts", 0) + 1)
+            .putString("lastStage", "Initialization requested")
+            .putLong("lastEventAt", System.currentTimeMillis())
+            .commit();
+    }
+
+    private void recordNavigationSuccess() {
+        android.content.SharedPreferences prefs = navigationDiagnostics();
+
+        prefs.edit()
+            .putInt("successes", prefs.getInt("successes", 0) + 1)
+            .putString("lastStage", "Navigation ready")
+            .putLong("lastEventAt", System.currentTimeMillis())
+            .commit();
+    }
+
+    private void recordNavigationFailure() {
+        android.content.SharedPreferences prefs = navigationDiagnostics();
+
+        prefs.edit()
+            .putInt("failures", prefs.getInt("failures", 0) + 1)
+            .putString("lastFailureStage",
+                prefs.getString("lastStage", "Unknown"))
+            .putLong("lastFailureAt", System.currentTimeMillis())
+            .commit();
+    }
+
+    @PluginMethod
+    public void getNavigationDiagnostics(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            android.content.SharedPreferences prefs =
+                navigationDiagnostics();
+
+            JSObject result = new JSObject();
+
+            result.put("attempts", prefs.getInt("attempts", 0));
+            result.put("successes", prefs.getInt("successes", 0));
+            result.put("failures", prefs.getInt("failures", 0));
+            result.put("lastStage",
+                prefs.getString("lastStage", "Not initialized"));
+            result.put("lastFailureStage",
+                prefs.getString("lastFailureStage", "None"));
+            result.put("lastEventAt",
+                prefs.getLong("lastEventAt", 0));
+            result.put("lastFailureAt",
+                prefs.getLong("lastFailureAt", 0));
+            result.put("lastSdkError",
+                prefs.getInt("lastSdkError", -1));
+
+            result.put("navigatorReady", navigator != null);
+            result.put("mapReady", mapReady);
+            result.put("routeReady", routeReady);
+            result.put("initializing", pendingShowCall != null);
+
+            call.resolve(result);
+        });
+    }
+
+
     private void restoreVoicePreference() {
         voiceEnabled = getContext()
             .getSharedPreferences(NAV_PREFS, Context.MODE_PRIVATE)
@@ -204,18 +280,36 @@ public class GoogleNavigationPlugin extends Plugin {
 
     @PluginMethod
     public void showMap(PluginCall call) {
-        pendingShowCall = call;
+        getActivity().runOnUiThread(() -> {
+            if (pendingShowCall != null) {
+                call.reject("Google Navigation is already initializing.");
+                return;
+            }
 
-        if (ContextCompat.checkSelfPermission(
-                getContext(), Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissionForAlias(
-                "location", call, "locationPermsCallback"
-            );
-            return;
-        }
+            pendingShowCall = call;
+            recordNavigationAttempt();
 
-        initializeNavigation();
+            try {
+                if (ContextCompat.checkSelfPermission(
+                        getContext(), Manifest.permission.ACCESS_FINE_LOCATION)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissionForAlias(
+                        "location", call, "locationPermsCallback"
+                    );
+                    return;
+                }
+
+                initializeNavigation();
+            } catch (Exception error) {
+                android.util.Log.e(
+                    "GoogleNavigation",
+                    "Navigation startup failed",
+                    error
+                );
+                rejectPending("Google Navigation startup failed: "
+                    + error.getMessage());
+            }
+        });
     }
 
     @PermissionCallback
@@ -245,19 +339,40 @@ public class GoogleNavigationPlugin extends Plugin {
             container.setVisibility(View.VISIBLE);
             getBridge().getWebView().setBackgroundColor(Color.TRANSPARENT);
 
+            recordNavigationStage("Configuring notification");
             configureNavigationNotification();
+            recordNavigationStage("Preparing navigation fragment");
 
             if (navigationFragment == null) {
-                navigationFragment = NavigationFragment.newInstance();
+                androidx.fragment.app.FragmentManager fragmentManager =
+                    getActivity().getSupportFragmentManager();
 
-                getActivity().getSupportFragmentManager()
-                    .beginTransaction()
-                    .replace(
-                        R.id.native_navigation_container,
-                        navigationFragment,
-                        "google_navigation"
-                    )
-                    .commit();
+                if (fragmentManager.isStateSaved()) {
+                    rejectPending(
+                        "Navigation is temporarily unavailable. Please retry."
+                    );
+                    return;
+                }
+
+                androidx.fragment.app.Fragment existingFragment =
+                    fragmentManager.findFragmentByTag("google_navigation");
+
+                if (existingFragment instanceof NavigationFragment) {
+                    navigationFragment =
+                        (NavigationFragment) existingFragment;
+                } else {
+                    navigationFragment = NavigationFragment.newInstance();
+
+                    fragmentManager.beginTransaction()
+                        .replace(
+                            R.id.native_navigation_container,
+                            navigationFragment,
+                            "google_navigation"
+                        )
+                        .commitNow();
+                }
+
+                mapReady = false;
             }
 
             if (navigator != null) {
@@ -273,25 +388,45 @@ public class GoogleNavigationPlugin extends Plugin {
                 return;
             }
 
+            recordNavigationStage("Waiting for Google Navigator");
+
             NavigationApi.getNavigator(
                 getActivity(),
                 new NavigationApi.NavigatorListener() {
                     @Override
                     public void onNavigatorReady(Navigator readyNavigator) {
-                        navigator = readyNavigator;
-                        restoreVoicePreference();
-                        syncGuidanceState();
+                        try {
+                            recordNavigationStage("Navigator received");
+                            navigator = readyNavigator;
+                            restoreVoicePreference();
+                            syncGuidanceState();
 
-                        navigationFragment.setHeaderEnabled(guidanceActive);
-                        navigationFragment.setEtaCardEnabled(false);
-                        navigationFragment.setRecenterButtonEnabled(false);
+                            navigationFragment.setHeaderEnabled(guidanceActive);
+                            navigationFragment.setEtaCardEnabled(false);
+                            navigationFragment.setRecenterButtonEnabled(false);
 
-                        applyAudioSettings();
-                        waitForNavigationMap();
+                            applyAudioSettings();
+                            waitForNavigationMap();
+                        } catch (Exception error) {
+                            mapReady = false;
+
+                            android.util.Log.e(
+                                "GoogleNavigation",
+                                "Navigator setup failed",
+                                error
+                            );
+
+                            rejectPending("Navigator setup failed: "
+                                + error.getClass().getSimpleName()
+                                + ": " + error.getMessage());
+                        }
                     }
 
                     @Override
                     public void onError(@NavigationApi.ErrorCode int errorCode) {
+                        navigationDiagnostics().edit()
+                            .putInt("lastSdkError", errorCode)
+                            .commit();
                         rejectPending(
                             "Google Navigation initialization failed. Error: "
                                 + errorCode
@@ -303,16 +438,32 @@ public class GoogleNavigationPlugin extends Plugin {
     }
 
     private void waitForNavigationMap() {
+        recordNavigationStage("Waiting for navigation map");
         if (navigationFragment == null) {
             rejectPending("Navigation map fragment is unavailable.");
             return;
         }
 
         navigationFragment.getMapAsync(map -> {
-            mapReady = true;
-            map.followMyLocation(CameraPerspective.TILTED);
-            configureCrewMarkerClicks(map);
-            resolvePending();
+            try {
+                map.followMyLocation(CameraPerspective.TILTED);
+                configureCrewMarkerClicks(map);
+
+                mapReady = true;
+                resolvePending();
+            } catch (Exception error) {
+                mapReady = false;
+
+                android.util.Log.e(
+                    "GoogleNavigation",
+                    "Navigation map setup failed",
+                    error
+                );
+
+                rejectPending("Navigation map setup failed: "
+                    + error.getClass().getSimpleName()
+                    + ": " + error.getMessage());
+            }
         });
     }
 
@@ -395,33 +546,57 @@ public class GoogleNavigationPlugin extends Plugin {
         });
     }
 
+    private void hideNativeMapUI() {
+        View container = getActivity().findViewById(
+            R.id.native_navigation_container
+        );
+
+        if (container != null) {
+            container.setVisibility(View.GONE);
+        }
+
+        if (getBridge().getWebView() instanceof NavigationWebView) {
+            ((NavigationWebView) getBridge().getWebView())
+                .setNavigationTouchEnabled(false);
+        }
+
+        getBridge().getWebView().setBackgroundColor(
+            Color.rgb(5, 5, 7)
+        );
+    }
+
     @PluginMethod
     public void hideMap(PluginCall call) {
         getActivity().runOnUiThread(() -> {
-            View container = getActivity().findViewById(
-                R.id.native_navigation_container
-            );
-
-            if (container != null) {
-                container.setVisibility(View.GONE);
-            }
-
-            if (getBridge().getWebView() instanceof NavigationWebView) {
-                ((NavigationWebView) getBridge().getWebView())
-                    .setNavigationTouchEnabled(false);
-            }
-
-            getBridge().getWebView().setBackgroundColor(
-                Color.rgb(5, 5, 7)
-            );
-
+            hideNativeMapUI();
             call.resolve();
         });
     }
 
     @PluginMethod
     public void setDestinations(PluginCall call) {
-        if (navigator == null) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                setDestinationsInternal(call);
+            } catch (Exception error) {
+                android.util.Log.e(
+                    "GoogleNavigation",
+                    "Route calculation failed",
+                    error
+                );
+
+                call.reject(
+                    "Route calculation failed: "
+                        + error.getMessage(),
+                    error
+                );
+            }
+        });
+    }
+
+    private void setDestinationsInternal(PluginCall call) {
+        if (navigator == null || !mapReady
+                || pendingShowCall != null) {
             call.reject("Google Navigation is not initialized. Open the navigation screen first.");
             return;
         }
@@ -985,15 +1160,32 @@ public class GoogleNavigationPlugin extends Plugin {
 
     private void resolvePending() {
         if (pendingShowCall != null) {
+            recordNavigationSuccess();
             pendingShowCall.resolve();
             pendingShowCall = null;
         }
     }
 
     private void rejectPending(String message) {
-        if (pendingShowCall != null) {
-            pendingShowCall.reject(message);
-            pendingShowCall = null;
+        PluginCall failedCall = pendingShowCall;
+        pendingShowCall = null;
+
+        if (failedCall == null) return;
+
+        recordNavigationFailure();
+
+        android.util.Log.e("GoogleNavigation", message);
+
+        try {
+            hideNativeMapUI();
+        } catch (Exception error) {
+            android.util.Log.e(
+                "GoogleNavigation",
+                "Navigation UI cleanup failed",
+                error
+            );
         }
+
+        failedCall.reject(message);
     }
 }
