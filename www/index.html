@@ -2436,9 +2436,61 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
         throw error;
       }
 
+      await nativeRideLocation.addListener(
+        'gpsActivityResumed',
+        () => {
+          handleGpsStopRequest().catch(console.error);
+        }
+      );
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          handleGpsStopRequest().catch(console.error);
+        }
+      });
+
       nativeGpsListenersReady = true;
 
+      setTimeout(() => {
+        handleGpsStopRequest().catch(console.error);
+      }, 0);
+
       return true;
+    }
+
+    let handlingGpsStopRequest = false;
+
+    async function handleGpsStopRequest() {
+      if (handlingGpsStopRequest ||
+          document.hidden ||
+          !nativeRideLocation) return;
+
+      if (gpsToggleBusy || nativeGpsStartPromise) {
+        setTimeout(handleGpsStopRequest, 500);
+        return;
+      }
+
+      handlingGpsStopRequest = true;
+
+      try {
+        const request =
+          await nativeRideLocation.consumeGpsStopRequest();
+
+        if (request.pending !== true) return;
+
+        await toggleLiveGPS(true);
+
+      } catch (error) {
+        console.error('Notification GPS stop failed:', error);
+
+        showToast(
+          'Unable to process STOP GPS. Please retry.',
+          'error'
+        );
+
+      } finally {
+        handlingGpsStopRequest = false;
+      }
     }
 
     async function restoreNativeGpsState() {
@@ -2542,7 +2594,7 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
       }
     }
 
-    async function toggleLiveGPS() {
+    async function toggleLiveGPS(stopOnly = false) {
       if (gpsToggleBusy || nativeGpsStartPromise) return;
 
       gpsToggleBusy = true;
@@ -2569,20 +2621,58 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
 
           if (navigationActive) {
             const confirmed = window.confirm(
-              'Navigation is active. Stopping Live GPS will pause ' +
-              'crew location sharing and ride statistics. Continue?'
+              'Navigation is active. Stop both navigation and Live GPS? ' +
+              'Crew location sharing and ride statistics will pause. ' +
+              'Your planned route will be retained.'
             );
 
             if (!confirmed) return;
+
+            const stopped =
+              await window.rideNavigation?.stopNavigation();
+
+            if (stopped !== true) {
+              throw new Error(
+                'Navigation could not be stopped. Live GPS remains active.'
+              );
+            }
+
+            if (window.googleNavigation?.isAvailable()) {
+              const actualNavigation =
+                await window.googleNavigation.getNavigationState();
+
+              if (actualNavigation.guidanceActive === true) {
+                throw new Error(
+                  'Navigation is still active. Live GPS remains active.'
+                );
+              }
+            }
           }
 
           await nativeRideLocation.stopTracking();
           resetLiveGpsUI();
-          showToast('Native GPS stopped');
+          showToast(navigationActive
+            ? 'Navigation and Live GPS stopped'
+            : 'Live GPS stopped');
           return;
         }
 
         if (watchId !== null) {
+          if (window.rideNavigation?.getState()?.navigating) {
+            if (!window.confirm(
+              'Stop both navigation and Live GPS?'
+            )) return;
+
+            const stopped =
+              await window.rideNavigation.stopNavigation();
+
+            if (stopped !== true) {
+              throw new Error(
+                'Navigation could not be stopped. GPS remains active.'
+              );
+            }
+          }
+
           navigator.geolocation.clearWatch(watchId);
           watchId = null;
 
@@ -2590,6 +2680,9 @@ function updateRidingMapPosition(lat, lon, heading, speed) {
           showToast('Live GPS paused');
           return;
         }
+
+        // Notification requests must never start GPS.
+        if (stopOnly === true) return;
 
         prevLat = null;
         prevLon = null;

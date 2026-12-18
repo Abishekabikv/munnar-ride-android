@@ -338,6 +338,44 @@ public class RideLocationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void consumeGpsStopRequest(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            boolean pending = false;
+
+            if (getActivity() instanceof MainActivity) {
+                pending = ((MainActivity) getActivity())
+                    .consumeGpsStopRequest();
+            }
+
+            JSObject result = new JSObject();
+            result.put("pending", pending);
+            call.resolve(result);
+        });
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+
+        notifyListeners(
+            "gpsActivityResumed",
+            new JSObject(),
+            true
+        );
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+
+        notifyListeners(
+            "gpsActivityResumed",
+            new JSObject(),
+            true
+        );
+    }
+
+    @PluginMethod
     public void getTrackingState(PluginCall call) {
         JSObject result = new JSObject();
 

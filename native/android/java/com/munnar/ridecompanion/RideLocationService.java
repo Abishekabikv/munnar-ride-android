@@ -102,10 +102,15 @@ public class RideLocationService extends Service
             PendingIntent.FLAG_IMMUTABLE
         );
 
-        Intent stop = new Intent(this, RideLocationService.class);
-        stop.setAction(ACTION_STOP);
+        Intent stop = new Intent(this, MainActivity.class);
+        stop.setAction(MainActivity.ACTION_REQUEST_STOP_GPS);
 
-        PendingIntent stopIntent = PendingIntent.getService(
+        stop.setFlags(
+            Intent.FLAG_ACTIVITY_CLEAR_TOP |
+            Intent.FLAG_ACTIVITY_SINGLE_TOP
+        );
+
+        PendingIntent stopIntent = PendingIntent.getActivity(
             this,
             1,
             stop,
@@ -135,7 +140,12 @@ public class RideLocationService extends Service
         if (intent != null &&
                 ACTION_STOP.equals(intent.getAction())) {
 
-            stopSelf();
+            Log.w(TAG, "Ignoring obsolete direct GPS stop action");
+
+            if (!tracking) {
+                stopSelf();
+            }
+
             return START_NOT_STICKY;
         }
 

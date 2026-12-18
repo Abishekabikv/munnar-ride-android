@@ -9,6 +9,26 @@ public class MainActivity extends BridgeActivity {
 
     private boolean pendingNavigationOpen = false;
 
+    public static final String ACTION_REQUEST_STOP_GPS =
+        "com.munnar.ridecompanion.REQUEST_STOP_GPS";
+
+    private boolean pendingGpsStop = false;
+
+    private void handleGpsStopIntent(Intent intent) {
+        if (intent != null &&
+                ACTION_REQUEST_STOP_GPS.equals(intent.getAction())) {
+
+            pendingGpsStop = true;
+            intent.setAction(null);
+        }
+    }
+
+    public boolean consumeGpsStopRequest() {
+        boolean pending = pendingGpsStop;
+        pendingGpsStop = false;
+        return pending;
+    }
+
     private void handleNavigationIntent(Intent intent) {
         if (intent != null &&
                 GoogleNavigationPlugin.ACTION_OPEN_NAVIGATION
@@ -28,6 +48,7 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         setIntent(intent);
         handleNavigationIntent(intent);
+        handleGpsStopIntent(intent);
         super.onNewIntent(intent);
     }
 
@@ -38,6 +59,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RideLocationPlugin.class);
         super.onCreate(savedInstanceState);
         handleNavigationIntent(getIntent());
+        handleGpsStopIntent(getIntent());
         EdgeToEdge.enable(this);
     }
 }

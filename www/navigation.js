@@ -691,7 +691,7 @@
       } catch (error) {
         console.error('[Google Navigation] Stop guidance failed:', error);
         setStatus('Unable to stop navigation. Please retry.');
-        return;
+        return false;
       }
     }
 
@@ -704,6 +704,7 @@
     $('navigationStopButton').classList.add('hidden');
     renderDestinationList();
     setStatus('Navigation stopped.');
+    return true;
   }
 
   function onPositionUpdate(lat, lon, accuracy, heading, speed) {

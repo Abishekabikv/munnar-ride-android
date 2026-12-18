@@ -994,22 +994,24 @@ public class GoogleNavigationPlugin extends Plugin {
     public void stopGuidance(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             try {
-                guidanceActive = false;
-
                 if (navigator != null) {
+                    navigator.stopGuidance();
+
+                    if (syncGuidanceState()) {
+                        call.reject("Navigation guidance is still active.");
+                        return;
+                    }
                     navigator.removeArrivalListener(arrivalListener);
 
                     navigator.removeRemainingTimeOrDistanceChangedListener(
                         routeProgressListener
                     );
 
-                    navigator.stopGuidance();
-                    syncGuidanceState();
-
                     if (navigationFragment != null) {
                         navigationFragment.setHeaderEnabled(false);
                     }
                 }
+                guidanceActive = false;
                 call.resolve();
             } catch (Exception error) {
                 call.reject("Unable to stop navigation.", error);
