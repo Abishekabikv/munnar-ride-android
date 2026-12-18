@@ -6,6 +6,10 @@
     const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
     const state = {
       destinations: [],
+      completedDestinations: [],
+      completedStopCount: 0,
+      totalStopCount: 0,
+      stopEstimates: [],
       routeLayer: null,
       destinationMarkers: [],
       activeRoute: null,
@@ -221,6 +225,97 @@
       setStatus("Searching Google Places...");
       searchTimer = setTimeout(handleSearch, 500);
     }
+    function formatStopArrival(durationSeconds) {
+      if (!Number.isFinite(durationSeconds) || durationSeconds < 0) return "--";
+      const now = /* @__PURE__ */ new Date();
+      const arrival = new Date(
+        now.getTime() + durationSeconds * 1e3
+      );
+      const time = arrival.toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true
+      });
+      return arrival.toDateString() === now.toDateString() ? time : `${arrival.toLocaleDateString([], {
+        day: "numeric",
+        month: "short"
+      })} ${time}`;
+    }
+    function renderStopInformation() {
+      const remaining = state.destinations;
+      const completed = state.completedDestinations;
+      const count = state.completedStopCount;
+      const total = state.totalStopCount;
+      const next = remaining[0];
+      const final = remaining[remaining.length - 1];
+      const estimate = state.stopEstimates.find(
+        (item) => item.number === count + 1
+      );
+      $("navigationNextStopPanel").classList.toggle(
+        "hidden",
+        !next || total <= 1
+      );
+      $("navigationNextStopName").textContent = next?.name || "--";
+      $("navigationNextStopNumber").textContent = next ? `${count + 1} of ${total}` : "--";
+      $("navigationNextStopDistance").textContent = Number.isFinite(estimate?.distanceMeters) && estimate.distanceMeters >= 0 ? `${(estimate.distanceMeters / 1e3).toFixed(1)} km` : "-- km";
+      $("navigationNextStopEta").textContent = Number.isFinite(estimate?.durationSeconds) && estimate.durationSeconds >= 0 ? formatDuration(estimate.durationSeconds) : "--";
+      $("navigationNextStopArrival").textContent = formatStopArrival(estimate?.durationSeconds);
+      $("navigationFinalDestination").classList.toggle(
+        "hidden",
+        !final
+      );
+      $("navigationFinalDestination").textContent = final ? `FINAL DESTINATION \xB7 ${final.name}` : "";
+      $("navigationStopProgress").classList.toggle(
+        "hidden",
+        total <= 1
+      );
+      $("navigationStopProgressBar").style.width = `${total > 0 ? Math.min(100, count / total * 100) : 0}%`;
+      $("navigationStopCount").textContent = total > 0 ? `${count} of ${total} completed` : `${remaining.length} destination(s)`;
+      $("navigationCompletedStops").classList.toggle(
+        "hidden",
+        completed.length === 0
+      );
+      $("navigationCompletedStopsTitle").textContent = `Completed stops (${completed.length})`;
+      const list = $("navigationCompletedStopsList");
+      list.replaceChildren();
+      completed.forEach((stop, index) => {
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between gap-2 text-xs";
+        const name = document.createElement("span");
+        name.className = "text-emerald-400 min-w-0 truncate";
+        name.textContent = `\u2713 ${stop.number || index + 1}. ${stop.name || "Stop"}`;
+        const time = document.createElement("span");
+        time.className = "text-zinc-400 flex-none";
+        time.textContent = Number.isFinite(stop.arrivedAt) && stop.arrivedAt > 0 ? new Date(stop.arrivedAt).toLocaleTimeString([], {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true
+        }) : "";
+        row.append(name, time);
+        list.appendChild(row);
+      });
+    }
+    function applyNativeStopState(data) {
+      if (Array.isArray(data.destinations)) {
+        state.destinations = data.destinations;
+      }
+      if (Array.isArray(data.completedDestinations)) {
+        state.completedDestinations = data.completedDestinations;
+      }
+      if (Number.isInteger(data.completedStopCount)) {
+        state.completedStopCount = data.completedStopCount;
+      }
+      state.totalStopCount = Number.isInteger(data.totalStopCount) ? data.totalStopCount : state.completedStopCount + state.destinations.length;
+      state.stopEstimates = Array.isArray(data.stopEstimates) ? data.stopEstimates : [];
+      renderStopInformation();
+    }
+    function resetStopInformation() {
+      state.completedDestinations = [];
+      state.completedStopCount = 0;
+      state.totalStopCount = state.destinations.length;
+      state.stopEstimates = [];
+      renderStopInformation();
+    }
     function renderDestinationList() {
       const container = $("navigationDestinationList");
       if (!container) return;
@@ -230,15 +325,20 @@
         row.className = "flex items-center gap-2 rounded-lg bg-zinc-800 p-2";
         const label = document.createElement("span");
         label.className = "flex-1 min-w-0 text-xs text-white truncate";
-        label.textContent = `${index + 1}. ${destination.name || "Destination"}`;
+        const isFinal = index === state.destinations.length - 1;
+        const number = document.createElement("span");
+        number.className = isFinal ? "flex-none w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs font-black" : "flex-none w-7 h-7 rounded-full bg-orange-500 text-black flex items-center justify-center text-xs font-black";
+        number.textContent = String(state.completedStopCount + index + 1);
+        row.appendChild(number);
+        label.textContent = `${destination.name || "Destination"}${isFinal ? " (Final)" : ""}`;
         row.appendChild(label);
         const controls = [
-          ["\u2191", "Move stop up", -1, index === 0],
+          ["\u2191", "Move stop up", -1, index === 0 || isFinal],
           [
             "\u2193",
             "Move stop down",
             1,
-            index === state.destinations.length - 1
+            index >= state.destinations.length - 2
           ],
           ["\u2715", "Remove stop", 0, false]
         ];
@@ -260,7 +360,7 @@
               state.destinations.splice(index, 1);
             } else {
               const target = index + direction;
-              if (target < 0 || target >= state.destinations.length) return;
+              if (isFinal || target < 0 || target >= state.destinations.length - 1) return;
               [
                 state.destinations[index],
                 state.destinations[target]
@@ -282,6 +382,10 @@
       });
     }
     function addDestination(destination) {
+      if (state.navigating) {
+        setStatus("Stop navigation before editing destinations.");
+        return;
+      }
       if (state.calculatingRoute || state.clearingRoute) {
         setStatus("Please wait for the current route calculation.");
         return;
@@ -293,8 +397,12 @@
       const addingStop = document.body.classList.contains(
         "navigation-add-stop-active"
       );
-      if (addingStop) {
-        state.destinations.push(destination);
+      if (addingStop && state.destinations.length) {
+        state.destinations.splice(
+          state.destinations.length - 1,
+          0,
+          destination
+        );
       } else {
         state.destinations = [destination];
       }
@@ -320,7 +428,14 @@
       state.destinationMarkers = [];
     }
     async function calculateRoute() {
+      if (state.navigating) {
+        setStatus("Stop navigation before recalculating planned destinations.");
+        return;
+      }
       updateArrivalTime(null);
+      resetStopInformation();
+      $("navigationRouteDistance").textContent = "-- km";
+      $("navigationRouteEta").textContent = "--";
       const map = getContext().map;
       const nativeMap = Boolean(window.googleNavigation?.isAvailable());
       if (!nativeMap && (!map || !Number.isFinite(getContext().latitude) || !Number.isFinite(getContext().longitude))) {
@@ -351,6 +466,7 @@
           $("navigationInstruction").textContent = state.navigating ? "Google navigation active." : "Google route ready.";
           $("navigationRemaining").textContent = state.navigating ? "Remaining route updated." : "Press START RIDE to begin guidance.";
           updateArrivalTime(result.durationSeconds);
+          applyNativeStopState(result);
           setStatus("Google motorcycle route calculated successfully.");
         } catch (error) {
           console.error("[Google Navigation] Route calculation:", error);
@@ -547,7 +663,15 @@
           state.voiceEnabled = native.voiceEnabled;
         }
         state.navigating = native.guidanceActive === true;
+        if (native.routeReady || state.navigating || native.completedStopCount > 0) {
+          applyNativeStopState(native);
+        } else {
+          resetStopInformation();
+        }
         if (native.routeReady || state.navigating) {
+          $("navigationRouteDistance").textContent = "-- km";
+          $("navigationRouteEta").textContent = "--";
+          updateArrivalTime(null);
           if (Array.isArray(native.destinations) && native.destinations.length) {
             state.destinations = native.destinations;
           }
@@ -567,6 +691,13 @@
           }
         } else {
           state.activeRoute = null;
+          if (state.completedStopCount > 0 && state.destinations.length === 0) {
+            $("navigationRouteDistance").textContent = "0.0 km";
+            $("navigationRouteEta").textContent = "Arrived";
+            $("navigationArrivalTime").textContent = "Arrived";
+            $("navigationInstruction").textContent = "All destinations reached.";
+            $("navigationRemaining").textContent = "";
+          }
         }
       }
       document.body.classList.toggle(
@@ -575,7 +706,7 @@
       );
       $("navigationRoutePanel").classList.toggle(
         "hidden",
-        !state.activeRoute
+        !state.activeRoute && state.completedDestinations.length === 0
       );
       $("navigationStartButton").classList.toggle(
         "hidden",
@@ -592,6 +723,8 @@
         setStatus("Active navigation restored.");
       } else if (state.activeRoute) {
         setStatus("Route ready. Start ride when ready.");
+      } else if (state.completedStopCount > 0 && state.destinations.length === 0) {
+        setStatus("Ride completed. All destinations reached.");
       } else {
         setStatus("Search for a destination to calculate a motorcycle route.");
       }
@@ -643,6 +776,7 @@
         cancelSearchSession();
         clearRouteLayers();
         state.destinations = [];
+        resetStopInformation();
         renderDestinationList();
         state.activeRoute = null;
         state.navigating = false;
@@ -926,9 +1060,9 @@
     function initialize() {
       if (window.googleNavigation?.isAvailable()) {
         window.googleNavigation.onDestinationArrival((data) => {
-          const reached = state.destinations.shift();
+          const reached = Array.isArray(data.completedDestinations) ? data.completedDestinations[data.completedDestinations.length - 1] : state.destinations[0];
+          applyNativeStopState(data);
           renderDestinationList();
-          $("navigationStopCount").textContent = `${state.destinations.length} destination(s)`;
           if (data.completed) {
             state.navigating = false;
             state.activeRoute = null;
@@ -939,6 +1073,10 @@
             );
             $("navigationRouteDistance").textContent = "0.0 km";
             $("navigationRouteEta").textContent = "Arrived";
+            $("navigationArrivalTime").textContent = "Arrived";
+            $("navigationInstruction").textContent = "All destinations reached.";
+            $("navigationRemaining").textContent = "";
+            renderStopInformation();
             $("navigationStartButton").classList.remove("hidden");
             $("navigationStartButton").disabled = true;
             $("navigationStopButton").classList.add("hidden");
@@ -950,6 +1088,8 @@
           }
         });
         window.googleNavigation.onRouteProgress((data) => {
+          if (state.calculatingRoute || state.clearingRoute || !state.navigating && !state.startingNavigation) return;
+          applyNativeStopState(data);
           if (Number.isFinite(data.distanceMeters) && data.distanceMeters >= 0) {
             $("navigationRouteDistance").textContent = `${(data.distanceMeters / 1e3).toFixed(1)} km`;
           }

@@ -5,6 +5,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Typeface;
 import android.graphics.RectF;
 import android.view.View;
 
@@ -214,9 +219,20 @@ public class GoogleNavigationPlugin extends Plugin {
         if (!guidanceActive || remainingWaypoints <= 0) return;
 
         remainingWaypoints--;
+        completedStopCount++;
 
         if (!routeDestinations.isEmpty()) {
-            routeDestinations.remove(0);
+            JSONObject reached = routeDestinations.remove(0);
+
+            try {
+                reached.put("number", completedStopCount);
+                reached.put(
+                    "arrivedAt", System.currentTimeMillis()
+                );
+            } catch (Exception ignored) {
+            }
+
+            completedDestinations.add(reached);
         }
 
         boolean completed = remainingWaypoints == 0;
@@ -239,9 +255,11 @@ public class GoogleNavigationPlugin extends Plugin {
             navigator.continueToNextDestination();
         }
 
+        refreshDestinationMarkers();
+
         JSObject data = new JSObject();
         data.put("completed", completed);
-        data.put("remainingWaypoints", remainingWaypoints);
+        appendStopState(data);
 
         notifyListeners("destinationArrival", data);
 
@@ -259,12 +277,10 @@ public class GoogleNavigationPlugin extends Plugin {
 
             if (estimates == null || estimates.isEmpty()) return;
 
-            TimeAndDistance total =
-                estimates.get(estimates.size() - 1);
-
             JSObject data = new JSObject();
-            data.put("distanceMeters", total.getMeters());
-            data.put("durationSeconds", total.getSeconds());
+
+            appendStopState(data);
+            appendStopEstimates(data, estimates);
 
             notifyListeners("routeProgress", data);
 
@@ -277,6 +293,214 @@ public class GoogleNavigationPlugin extends Plugin {
         }
     }
     private final Map<String, Marker> crewMarkers = new HashMap<>();
+
+    private final List<Marker> destinationMarkers =
+        new ArrayList<>();
+
+    private int completedStopCount = 0;
+
+    private final List<JSONObject> completedDestinations =
+        new ArrayList<>();
+
+    private void appendStopState(JSObject result) {
+        result.put("completedStopCount", completedStopCount);
+        result.put("remainingWaypoints", remainingWaypoints);
+        result.put(
+            "totalStopCount",
+            completedStopCount + routeDestinations.size()
+        );
+
+        JSArray remaining = new JSArray();
+
+        for (JSONObject destination : routeDestinations) {
+            remaining.put(destination);
+        }
+
+        result.put("destinations", remaining);
+
+        JSArray completed = new JSArray();
+
+        for (JSONObject destination : completedDestinations) {
+            completed.put(destination);
+        }
+
+        result.put("completedDestinations", completed);
+
+        if (!routeDestinations.isEmpty()) {
+            result.put(
+                "nextStopName",
+                routeDestinations.get(0)
+                    .optString("name", "Destination")
+            );
+
+            result.put("nextStopNumber", completedStopCount + 1);
+        }
+    }
+
+    private void appendStopEstimates(
+            JSObject result,
+            List<TimeAndDistance> estimates) {
+
+        if (estimates == null || estimates.isEmpty()) return;
+
+        TimeAndDistance next = estimates.get(0);
+        TimeAndDistance total =
+            estimates.get(estimates.size() - 1);
+
+        result.put("nextStopDistanceMeters", next.getMeters());
+        result.put("nextStopDurationSeconds", next.getSeconds());
+        result.put("distanceMeters", total.getMeters());
+        result.put("durationSeconds", total.getSeconds());
+
+        JSArray stopEstimates = new JSArray();
+
+        int count = Math.min(
+            estimates.size(), routeDestinations.size()
+        );
+
+        for (int i = 0; i < count; i++) {
+            TimeAndDistance estimate = estimates.get(i);
+
+            JSObject stop = new JSObject();
+
+            stop.put("number", completedStopCount + i + 1);
+            stop.put("name", routeDestinations.get(i)
+                .optString("name", "Destination"));
+
+            stop.put("distanceMeters", estimate.getMeters());
+            stop.put("durationSeconds", estimate.getSeconds());
+
+            stopEstimates.put(stop);
+        }
+
+        result.put("stopEstimates", stopEstimates);
+    }
+
+    private Bitmap createDestinationMarkerBitmap(
+            int number, boolean isFinal) {
+
+        float density = getContext().getResources()
+            .getDisplayMetrics().density;
+
+        Bitmap bitmap = Bitmap.createBitmap(
+            Math.round(40 * density),
+            Math.round(50 * density),
+            Bitmap.Config.ARGB_8888
+        );
+
+        Canvas canvas = new Canvas(bitmap);
+        canvas.scale(density, density);
+
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Path pin = new Path();
+        pin.moveTo(20, 48);
+        pin.cubicTo(14, 39, 2, 29, 2, 19);
+        pin.cubicTo(2, -4, 38, -4, 38, 19);
+        pin.cubicTo(38, 29, 26, 39, 20, 48);
+        pin.close();
+
+        paint.setColor(isFinal
+            ? Color.rgb(220, 38, 38)
+            : Color.rgb(234, 88, 12));
+
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawPath(pin, paint);
+
+        paint.setColor(Color.WHITE);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2);
+        canvas.drawPath(pin, paint);
+
+        paint.setStyle(Paint.Style.FILL);
+        paint.setTypeface(Typeface.create(
+            Typeface.DEFAULT, Typeface.BOLD
+        ));
+
+        paint.setTextSize(number >= 100 ? 12 : 17);
+        paint.setTextAlign(Paint.Align.CENTER);
+
+        float baseline = 19 -
+            (paint.ascent() + paint.descent()) / 2;
+
+        canvas.drawText(
+            String.valueOf(number),
+            20,
+            baseline,
+            paint
+        );
+
+        return bitmap;
+    }
+
+    private void clearDestinationMarkers() {
+        for (Marker marker : destinationMarkers) {
+            try {
+                marker.remove();
+            } catch (Exception ignored) {
+            }
+        }
+
+        destinationMarkers.clear();
+    }
+
+    private void renderDestinationMarkers(GoogleMap map) {
+        clearDestinationMarkers();
+
+        if (!routeReady) return;
+
+        try {
+            for (int i = 0; i < routeDestinations.size(); i++) {
+                JSONObject destination = routeDestinations.get(i);
+
+                boolean isFinal =
+                    i == routeDestinations.size() - 1;
+
+                int number = completedStopCount + i + 1;
+
+                MarkerOptions options = new MarkerOptions()
+                    .position(new LatLng(
+                        destination.getDouble("lat"),
+                        destination.getDouble("lon")
+                    ))
+                    .title(destination.optString(
+                        "name", "Destination"
+                    ))
+                    .snippet(isFinal
+                        ? "Final destination"
+                        : "Intermediate stop " + number)
+                    .anchor(0.5f, 1.0f)
+                    .zIndex(2.0f)
+                    .icon(BitmapDescriptorFactory.fromBitmap(
+                        createDestinationMarkerBitmap(
+                            number, isFinal
+                        )
+                    ));
+
+                Marker marker = map.addMarker(options);
+
+                if (marker != null) {
+                    // Integer tags distinguish stops from crew UIDs.
+                    marker.setTag(Integer.valueOf(number));
+                    destinationMarkers.add(marker);
+                }
+            }
+        } catch (Exception error) {
+            android.util.Log.w(
+                "GoogleNavigation",
+                "Destination markers unavailable",
+                error
+            );
+        }
+    }
+
+    private void refreshDestinationMarkers() {
+        if (navigationFragment == null) return;
+
+        navigationFragment.getMapAsync(
+            map -> renderDestinationMarkers(map)
+        );
+    }
 
     @PluginMethod
     public void showMap(PluginCall call) {
@@ -521,6 +745,7 @@ public class GoogleNavigationPlugin extends Plugin {
                 configureCrewMarkerClicks(map);
 
                 mapReady = true;
+                renderDestinationMarkers(map);
                 resolvePending();
             } catch (Exception error) {
                 mapReady = false;
@@ -723,6 +948,7 @@ public class GoogleNavigationPlugin extends Plugin {
         }
 
         routeReady = false;
+        clearDestinationMarkers();
 
         RoutingOptions options = new RoutingOptions();
         options.travelMode(RoutingOptions.TravelMode.TWO_WHEELER);
@@ -737,6 +963,9 @@ public class GoogleNavigationPlugin extends Plugin {
                     remainingWaypoints = waypoints.size();
                     routeDestinations.clear();
                     routeDestinations.addAll(requestedDestinations);
+                    completedStopCount = 0;
+                    completedDestinations.clear();
+                    refreshDestinationMarkers();
 
                     if (navigationFragment != null) {
                         navigationFragment.getMapAsync(map -> {
@@ -761,17 +990,14 @@ public class GoogleNavigationPlugin extends Plugin {
                     JSObject result = new JSObject();
                     result.put("success", true);
                     result.put("destinationCount", waypoints.size());
+                    appendStopState(result);
 
                     try {
                         List<TimeAndDistance> estimates =
                             navigator.getTimeAndDistanceList();
 
                         if (estimates != null && !estimates.isEmpty()) {
-                            TimeAndDistance total =
-                                estimates.get(estimates.size() - 1);
-
-                            result.put("distanceMeters", total.getMeters());
-                            result.put("durationSeconds", total.getSeconds());
+                            appendStopEstimates(result, estimates);
                         }
                     } catch (Exception error) {
                         android.util.Log.w(
@@ -796,6 +1022,12 @@ public class GoogleNavigationPlugin extends Plugin {
     private void configureCrewMarkerClicks(GoogleMap map) {
         map.setOnMarkerClickListener(marker -> {
             Object tag = marker.getTag();
+
+            if (tag instanceof Integer) {
+                marker.showInfoWindow();
+                return true;
+            }
+
             if (tag instanceof String) {
                 JSObject data = new JSObject();
                 data.put("uid", (String) tag);
@@ -961,6 +1193,9 @@ public class GoogleNavigationPlugin extends Plugin {
                 routeReady = false;
                 remainingWaypoints = 0;
                 routeDestinations.clear();
+                completedStopCount = 0;
+                completedDestinations.clear();
+                clearDestinationMarkers();
 
                 navigator.removeArrivalListener(arrivalListener);
 
@@ -1100,6 +1335,7 @@ public class GoogleNavigationPlugin extends Plugin {
             }
 
             result.put("destinations", destinations);
+            appendStopState(result);
 
             if (navigator != null &&
                     (routeReady || guidanceActive)) {
@@ -1108,11 +1344,7 @@ public class GoogleNavigationPlugin extends Plugin {
                         navigator.getTimeAndDistanceList();
 
                     if (estimates != null && !estimates.isEmpty()) {
-                        TimeAndDistance total =
-                            estimates.get(estimates.size() - 1);
-
-                        result.put("distanceMeters", total.getMeters());
-                        result.put("durationSeconds", total.getSeconds());
+                        appendStopEstimates(result, estimates);
                     }
                 } catch (Exception error) {
                     android.util.Log.w(
@@ -1166,6 +1398,17 @@ public class GoogleNavigationPlugin extends Plugin {
                     bounds.include(point);
                     pointCount++;
                 }
+            }
+        }
+
+        for (JSONObject destination : routeDestinations) {
+            double lat = destination.optDouble("lat", Double.NaN);
+            double lon = destination.optDouble("lon", Double.NaN);
+
+            if (Double.isFinite(lat) && Double.isFinite(lon)
+                    && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+                bounds.include(new LatLng(lat, lon));
+                pointCount++;
             }
         }
 

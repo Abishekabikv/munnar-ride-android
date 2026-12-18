@@ -286,6 +286,18 @@
   src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
 </script>
   
+
+  <style id="navigation-planning-restrictions">
+    body.navigation-guidance-active #navigationAddStopButton,
+    body.navigation-guidance-active #navigationSearchInput,
+    body.navigation-guidance-active #navigationSearchButton,
+    body.navigation-guidance-active #navigationSearchResults,
+    body.navigation-guidance-active #navigationDestinationList,
+    body.navigation-guidance-active #navigationClearButton {
+      display: none !important;
+    }
+  </style>
+
 </head>
 <body class="antialiased selection:bg-emerald-500/30">
 
@@ -1086,12 +1098,12 @@
 
       <div class="grid grid-cols-2 gap-2 mt-2">
         <div>
-          <p class="text-xs text-zinc-400">ROUTE DISTANCE</p>
+          <p class="text-xs text-zinc-400">TOTAL REMAINING</p>
           <p id="navigationRouteDistance"
             class="text-lg font-black text-white">-- km</p>
         </div>
         <div>
-          <p class="text-xs text-zinc-400">ESTIMATED TIME</p>
+          <p class="text-xs text-zinc-400">TOTAL ETA</p>
           <p id="navigationRouteEta"
             class="text-lg font-black text-white">--</p>
         </div>
@@ -1105,6 +1117,63 @@
         <span id="navigationArrivalTime"
           class="text-sm font-black text-emerald-400">--</span>
       </div>
+
+      <div id="navigationNextStopPanel"
+        class="hidden mt-2 rounded-xl bg-zinc-800 border border-orange-500/30 p-3">
+
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-black text-orange-400">
+            NEXT STOP
+          </span>
+          <span id="navigationNextStopNumber"
+            class="text-[10px] text-zinc-400">--</span>
+        </div>
+
+        <p id="navigationNextStopName"
+          class="text-base font-black text-white mt-1">--</p>
+
+        <div class="grid grid-cols-3 gap-2 mt-2">
+          <div>
+            <p class="text-[10px] text-zinc-400">DISTANCE</p>
+            <p id="navigationNextStopDistance"
+              class="text-sm font-black text-white">-- km</p>
+          </div>
+          <div>
+            <p class="text-[10px] text-zinc-400">ETA</p>
+            <p id="navigationNextStopEta"
+              class="text-sm font-black text-white">--</p>
+          </div>
+          <div>
+            <p class="text-[10px] text-zinc-400">ARRIVAL</p>
+            <p id="navigationNextStopArrival"
+              class="text-sm font-black text-orange-400">--</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="navigationFinalDestination"
+        class="hidden mt-2 text-xs text-zinc-400 truncate">
+      </div>
+
+      <div id="navigationStopProgress"
+        class="hidden mt-2">
+        <div class="h-1.5 bg-zinc-700 rounded-full overflow-hidden">
+          <div id="navigationStopProgressBar"
+            class="h-full bg-emerald-500 rounded-full"
+            style="width:0%"></div>
+        </div>
+      </div>
+
+      <details id="navigationCompletedStops"
+        class="hidden mt-2 rounded-lg bg-zinc-800 p-2">
+        <summary id="navigationCompletedStopsTitle"
+          class="text-xs font-bold text-emerald-400 cursor-pointer">
+          Completed stops
+        </summary>
+        <div id="navigationCompletedStopsList"
+          class="mt-2 space-y-1 max-h-28 overflow-y-auto">
+        </div>
+      </details>
 
       <div id="navigationDestinationList"
         class="mt-2 space-y-1 max-h-32 overflow-y-auto">
