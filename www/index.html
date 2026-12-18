@@ -298,6 +298,259 @@
     }
   </style>
 
+  <style id="navigation-collapsible-panel">
+
+    #navigationPanelToggle,
+    #navigationFloatingRecenter {
+      display: none;
+    }
+
+    body.navigation-guidance-active #navigationPanelToggle {
+      display: flex;
+    }
+
+    body.navigation-guidance-active #navigationFloatingRecenter {
+      display: flex;
+    }
+
+    body.navigation-guidance-active.navigation-panel-collapsed
+    #navigationRouteDetails {
+      display: none !important;
+    }
+
+    body.navigation-guidance-active.navigation-panel-collapsed
+    #navigationRouteHeading {
+      display: none;
+    }
+
+    body.navigation-guidance-active.navigation-panel-collapsed
+    #navigationRoutePanel {
+      padding: 10px 14px;
+      border-radius: 20px;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #motorcycleNavigationControls {
+      max-height: 42dvh;
+    }
+
+    body.native-navigation-active.navigation-guidance-active.navigation-panel-collapsed
+    #motorcycleNavigationControls {
+      max-height: 22dvh;
+    }
+
+    body.navigation-guidance-active #navigationSpeedometer {
+      bottom: var(--navigation-floating-bottom, 180px) !important;
+    }
+
+    #navigationFloatingRecenter {
+      position: absolute;
+      right: 12px;
+      bottom: var(--navigation-floating-bottom, 180px);
+      width: 48px;
+      height: 48px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(15, 15, 18, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: white;
+      font-size: 26px;
+      z-index: 1045;
+    }
+
+    #navigationPanelToggle {
+      width: 100%;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 32px;
+      color: #a1a1aa;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    body.navigation-guidance-active #navigationSearchCard {
+      display: none !important;
+    }
+
+  </style>
+
+  <style id="navigation-floating-crew">
+
+    #motorcycleNavigationScreen #navigationCrewPanel {
+      left: 60px !important;
+      right: auto !important;
+      width: max-content !important;
+      max-width: calc(100% - 76px);
+      pointer-events: none;
+    }
+
+    #navigationCrewShell {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    #navigationCrewToggle {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      background: rgba(15, 15, 18, 0.95);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #34d399;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+      pointer-events: auto;
+    }
+
+    #navigationCrewCount {
+      font-size: 20px;
+      font-weight: 900;
+      line-height: 21px;
+      color: white;
+    }
+
+    #navigationCrewChevron {
+      font-size: 8px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #a1a1aa;
+    }
+
+    #navigationCrewExpanded {
+      width: min(280px, calc(100vw - 76px));
+      margin-top: 0;
+      padding: 12px;
+      border-radius: 16px;
+      background: rgba(15, 15, 18, 0.96);
+      border: 1px solid rgba(255,255,255,0.12);
+      pointer-events: auto;
+    }
+
+    #navigationCrewToggle[aria-expanded="true"] {
+      border-color: #34d399;
+      background: #064e3b;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationCrewRiderDetails {
+      top: calc(var(--nav-safe-top) + 205px);
+      max-height: 35dvh;
+      overflow-y: auto;
+    }
+
+  </style>
+
+  <style id="navigation-adaptive-layout">
+
+    body.native-navigation-active
+    #navigationCrewRiderDetails {
+      top: var(--navigation-details-top, 230px) !important;
+      max-height: var(--navigation-details-height, 180px) !important;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    #navigationCrewExpanded {
+      max-height: var(--navigation-crew-height, 180px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationSpeedometer {
+      bottom: var(--navigation-floating-bottom, 180px) !important;
+    }
+
+    body.native-navigation-active.navigation-guidance-active
+    #navigationFloatingRecenter {
+      bottom: var(--navigation-floating-bottom, 180px);
+    }
+
+    body.native-navigation-active
+    #navigationCrewRiderDetails {
+      z-index: 1060;
+    }
+
+    @media (max-height: 500px) {
+      body.native-navigation-active.navigation-guidance-active
+      #motorcycleNavigationControls {
+        max-height: 38dvh;
+      }
+
+      body.native-navigation-active.navigation-guidance-active.navigation-panel-collapsed
+      #motorcycleNavigationControls {
+        max-height: 30dvh;
+      }
+
+      #navigationCrewToggle {
+        width: 48px;
+        height: 48px;
+      }
+
+      #navigationCrewToggle svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      #navigationCrewCount {
+        font-size: 16px;
+        line-height: 17px;
+      }
+    }
+
+  </style>
+
+  <style id="navigation-separation-warning">
+
+    #navigationCrewToggle {
+      position: relative;
+    }
+
+    #navigationCrewToggle.separation-warning {
+      background: #450a0a !important;
+      border: 2px solid #ef4444 !important;
+      color: #f87171;
+    }
+
+    #navigationSeparationBadge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      min-width: 24px;
+      height: 24px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #dc2626;
+      border: 2px solid #18181b;
+      color: white;
+      font-size: 11px;
+      font-weight: 900;
+      line-height: 20px;
+      text-align: center;
+    }
+
+    #navigationSeparationDetails {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(239,68,68,0.4);
+      background: rgba(127,29,29,0.35);
+    }
+
+    #navigationSeparatedRiders {
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+
+  </style>
+
 </head>
 <body class="antialiased selection:bg-emerald-500/30">
 
@@ -958,23 +1211,33 @@
 
   <div id="navigationCrewPanel" class="absolute left-3 right-3 top-[4.5rem]"
     style="z-index:1050;">
-    <div class="bg-black/75 backdrop-blur rounded-xl p-2 border border-white/10">
+    <div id="navigationCrewShell">
+
       <button id="navigationCrewToggle"
         type="button"
         aria-expanded="false"
-        aria-controls="navigationCrewExpanded"
-        onclick="
-          const panel = document.getElementById('navigationCrewExpanded');
-          const expanded = panel.classList.toggle('hidden') === false;
-          this.setAttribute('aria-expanded', String(expanded));
-          document.getElementById('navigationCrewChevron').textContent = expanded ? '▲' : '▼';
-        "
-        class="w-full flex items-center justify-between gap-2 py-1">
-        <span class="text-xs text-white font-black">CREW</span>
-        <span id="navigationCrewCount"
-          class="text-[11px] font-bold text-emerald-400">0 riders</span>
-        <span id="navigationCrewChevron"
-          class="text-xs text-zinc-400">▼</span>
+        aria-label="Show live crew tracking"
+        aria-controls="navigationCrewExpanded">
+
+        <svg width="22" height="22" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.9"/>
+          <path d="M16 3.1a4 4 0 0 1 0 7.8"/>
+        </svg>
+
+        <span id="navigationCrewCount">0</span>
+        <span id="navigationCrewChevron">LIVE</span>
+
+        <span id="navigationSeparationBadge"
+          class="hidden"
+          aria-label="Separated motorcycles">
+          0
+        </span>
+
       </button>
 
       <div id="navigationCrewExpanded" class="hidden mt-2">
@@ -988,6 +1251,19 @@
         <button data-crew-filter="behind" onclick="setNavigationCrewFilter('behind')"
           class="navigation-crew-filter rounded-lg bg-zinc-700 text-white py-2 text-[10px] font-black">BEHIND</button>
       </div>
+      <div id="navigationSeparationDetails"
+        class="hidden"
+        role="status">
+        <p class="text-xs font-black text-red-400">
+          ⚠ RIDER SEPARATION
+        </p>
+        <div id="navigationSeparatedRiders"
+          class="text-xs text-white mt-2"></div>
+        <p class="text-[10px] text-zinc-400 mt-2">
+          Regroup safely when possible.
+        </p>
+      </div>
+
       <p id="navigationCrewStatus" class="text-[10px] text-zinc-400 mt-2">Waiting for crew locations.</p>
       </div>
     </div>
@@ -1050,6 +1326,12 @@
     <p class="text-[10px] text-zinc-400">km/h</p>
   </div>
 
+  <button id="navigationFloatingRecenter"
+    type="button"
+    aria-label="Recenter navigation map">
+    ◎
+  </button>
+
   <div id="motorcycleNavigationControls"
     class="absolute left-3 right-3 top-32 bottom-20 overflow-y-auto space-y-2"
     style="z-index:1000; overscroll-behavior:contain;">
@@ -1088,7 +1370,18 @@
     <div id="navigationRoutePanel"
       class="hidden bg-black/90 backdrop-blur rounded-2xl p-3 border border-emerald-500/30">
 
-      <div class="flex justify-between items-center">
+      <button id="navigationPanelToggle"
+        type="button"
+        aria-expanded="true"
+        aria-controls="navigationRouteDetails">
+        <span id="navigationPanelChevron">▼</span>
+        <span id="navigationPanelToggleLabel">
+          Minimize route details
+        </span>
+      </button>
+
+      <div id="navigationRouteHeading"
+        class="flex justify-between items-center">
         <span class="text-xs font-black text-emerald-400">
           MOTORCYCLE ROUTE
         </span>
@@ -1117,6 +1410,8 @@
         <span id="navigationArrivalTime"
           class="text-sm font-black text-emerald-400">--</span>
       </div>
+
+      <div id="navigationRouteDetails">
 
       <div id="navigationNextStopPanel"
         class="hidden mt-2 rounded-xl bg-zinc-800 border border-orange-500/30 p-3">
@@ -1223,6 +1518,8 @@
         class="hidden w-full mt-2 rounded-xl bg-red-600 text-white font-black py-3 text-sm">
         STOP NAVIGATION
       </button>
+
+      </div><!-- navigationRouteDetails -->
     </div>
   </div>
   </div>
@@ -1426,13 +1723,65 @@ async function showCrewSeparationNotification(name, distance) {
   );
     }
 
+    function renderNavigationSeparationWarning(riders = []) {
+      const allowed =
+        crewAuth &&
+        crewAuth.role === 'leader' &&
+        !crewDisconnecting;
+
+      const separated = allowed && Array.isArray(riders)
+        ? riders
+        : [];
+
+      const count = separated.length;
+      const active = count > 0;
+
+      const button =
+        document.getElementById('navigationCrewToggle');
+
+      const badge =
+        document.getElementById('navigationSeparationBadge');
+
+      const details =
+        document.getElementById('navigationSeparationDetails');
+
+      const list =
+        document.getElementById('navigationSeparatedRiders');
+
+      if (!button || !badge || !details || !list) return;
+
+      button.classList.toggle('separation-warning', active);
+      badge.classList.toggle('hidden', !active);
+      details.classList.toggle('hidden', !active);
+
+      const countText = String(count);
+
+      if (badge.textContent !== countText) {
+        badge.textContent = countText;
+      }
+
+      badge.setAttribute(
+        'aria-label',
+        `${count} separated motorcycles`
+      );
+
+      const text = separated.join('\\n');
+
+      if (list.textContent !== text) {
+        list.textContent = text;
+      }
+    }
+
     function renderCrewSeparationAlerts(riders) {
   const alertBox = document.getElementById('crewSeparationAlert');
 
   if (!alertBox) return;
 
   // Show separation alerts only to the Leader
-  if (!crewAuth || crewAuth.role !== 'leader') {
+  if (!crewAuth || crewAuth.role !== 'leader' ||
+      crewDisconnecting) {
+    crewAlertedRiders.clear();
+    renderNavigationSeparationWarning([]);
     alertBox.classList.add('hidden');
     return;
   }
@@ -1446,6 +1795,8 @@ async function showCrewSeparationNotification(name, distance) {
   );
 
   if (!leaderEntry) {
+    crewAlertedRiders.clear();
+    renderNavigationSeparationWarning([]);
     alertBox.textContent = 'Waiting for Leader GPS...';
     alertBox.classList.remove('hidden');
     return;
@@ -1461,6 +1812,7 @@ async function showCrewSeparationNotification(name, distance) {
   Date.now() - Number(leader.updatedAt) > 30000
 ) {
   crewAlertedRiders.clear();
+  renderNavigationSeparationWarning([]);
   alertBox.textContent = 'Waiting for fresh Leader GPS...';
   alertBox.classList.remove('hidden');
   return;
@@ -1471,6 +1823,8 @@ async function showCrewSeparationNotification(name, distance) {
     !Number.isFinite(Number(leader.lat)) ||
     !Number.isFinite(Number(leader.lon))
   ) {
+    crewAlertedRiders.clear();
+    renderNavigationSeparationWarning([]);
     alertBox.textContent = 'Waiting for Leader GPS...';
     alertBox.classList.remove('hidden');
     return;
@@ -1543,6 +1897,8 @@ crewAlertedRiders.forEach(uid => {
   crewAlertedRiders.delete(uid);
     }
   });
+
+  renderNavigationSeparationWarning(separatedRiders);
 
   if (separatedRiders.length === 0) {
     alertBox.classList.add('hidden');
@@ -2037,6 +2393,10 @@ async function openMotorcycleNavigationInternal() {
       await window.googleNavigation.showMap();
       await window.rideNavigation?.restoreNavigationState?.();
       screen.classList.remove('hidden');
+
+      requestAnimationFrame(() => {
+        window.rideNavigation?.refreshLayout?.();
+      });
 
       document.getElementById('motorcycleNavigationStatus').textContent =
         window.rideNavigation?.getState()?.navigating
@@ -3325,6 +3685,8 @@ async function createCrewAccount() {
 
     // Do not start GPS sharing before approval.
     crewAuth = null;
+    crewAlertedRiders.clear();
+    renderNavigationSeparationWarning([]);
 
     showToast(
       'Join request submitted. Wait for Leader approval.'
@@ -3332,6 +3694,8 @@ async function createCrewAccount() {
 
   } catch (e) {
     crewAuth = null;
+    crewAlertedRiders.clear();
+    renderNavigationSeparationWarning([]);
     showToast(firebaseErrorText(e.message), 'error');
   }
 }
@@ -3721,7 +4085,9 @@ async function crewDbRequest(path, method = 'GET', body = undefined) {
           console.warn('Unable to publish offline status.');
         }
       }
-      crewAuth = null; crewLastData = null;
+      crewAuth = null;
+      crewAlertedRiders.clear();
+      renderNavigationSeparationWarning([]); crewLastData = null;
       crewDisconnecting = false;
       window.rideNavigation?.updateCrew({});
 
@@ -4267,6 +4633,8 @@ async function rejectCrewRequest(uid) {
       } finally {
         if (crewAuth === auth) {
           crewAuth = null;
+          crewAlertedRiders.clear();
+          renderNavigationSeparationWarning([]);
           crewLastData = null;
           latestCrewRiders = null;
           lastPublishedGpsTimestamp = 0;

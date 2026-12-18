@@ -12,7 +12,42 @@
     }
     let touchFrame = 0;
     let touchObserver = null;
+    let touchResizeObserver = null;
     let touchActive = false;
+    let lastTouchSignature = "";
+    function getVisibleTouchRegion(element, screen) {
+      if (!element.getClientRects().length) return null;
+      const rect = element.getBoundingClientRect();
+      let left = Math.max(0, rect.left);
+      let top = Math.max(0, rect.top);
+      let right = Math.min(window.innerWidth, rect.right);
+      let bottom = Math.min(window.innerHeight, rect.bottom);
+      let parent = element.parentElement;
+      while (parent) {
+        const style = getComputedStyle(parent);
+        if (style.display === "none" || style.visibility === "hidden") {
+          return null;
+        }
+        const bounds = parent.getBoundingClientRect();
+        if (/(hidden|clip|auto|scroll)/.test(style.overflowX)) {
+          left = Math.max(left, bounds.left);
+          right = Math.min(right, bounds.right);
+        }
+        if (/(hidden|clip|auto|scroll)/.test(style.overflowY)) {
+          top = Math.max(top, bounds.top);
+          bottom = Math.min(bottom, bounds.bottom);
+        }
+        if (parent === screen) break;
+        parent = parent.parentElement;
+      }
+      if (right <= left || bottom <= top) return null;
+      return {
+        left: Math.round(left),
+        top: Math.round(top),
+        right: Math.round(right),
+        bottom: Math.round(bottom)
+      };
+    }
     function updateTouchRegions() {
       if (!plugin || !touchActive) return;
       cancelAnimationFrame(touchFrame);
@@ -23,19 +58,12 @@
         );
         if (!screen || screen.classList.contains("hidden")) return;
         const elements = screen.querySelectorAll(
-          "button, input, #navigationSearchResults, #navigationRoutePanel, #navigationCrewRiderDetails"
+          "button, input, summary, #navigationSearchResults, #navigationSearchCard, #navigationRoutePanel, #navigationCrewExpanded, #navigationCrewRiderDetails"
         );
         const regions = [];
         elements.forEach((element) => {
-          if (!element.getClientRects().length) return;
-          const rect = element.getBoundingClientRect();
-          if (rect.width <= 0 || rect.height <= 0) return;
-          regions.push({
-            left: Math.max(0, rect.left),
-            top: Math.max(0, rect.top),
-            right: Math.min(window.innerWidth, rect.right),
-            bottom: Math.min(window.innerHeight, rect.bottom)
-          });
+          const region = getVisibleTouchRegion(element, screen);
+          if (region) regions.push(region);
         });
         const controls = document.getElementById(
           "motorcycleNavigationControls"
@@ -48,11 +76,18 @@
             window.innerHeight - controlsRect.top + 12
           )
         ) : 0;
-        plugin.updateTouchRegions({
+        const payload = {
           viewportWidth: window.innerWidth,
-          bottomPadding,
+          bottomPadding: Math.round(bottomPadding),
           regions
-        }).catch((error) => {
+        };
+        const signature = JSON.stringify(payload);
+        if (signature === lastTouchSignature) return;
+        lastTouchSignature = signature;
+        plugin.updateTouchRegions(payload).catch((error) => {
+          if (lastTouchSignature === signature) {
+            lastTouchSignature = "";
+          }
           console.error("[Navigation Touch]", error);
         });
       });
@@ -70,6 +105,22 @@
         childList: true,
         subtree: true
       });
+      if (typeof ResizeObserver !== "undefined") {
+        touchResizeObserver = new ResizeObserver(
+          updateTouchRegions
+        );
+        [
+          "motorcycleNavigationScreen",
+          "motorcycleNavigationControls",
+          "navigationRoutePanel",
+          "navigationCrewPanel",
+          "navigationCrewExpanded",
+          "navigationCrewRiderDetails"
+        ].forEach((id) => {
+          const element = document.getElementById(id);
+          if (element) touchResizeObserver.observe(element);
+        });
+      }
       window.addEventListener("resize", updateTouchRegions);
       screen.addEventListener("scroll", updateTouchRegions, true);
       window.visualViewport?.addEventListener(
@@ -80,7 +131,12 @@
     }
     function stopTouchTracking() {
       touchActive = false;
+      lastTouchSignature = "";
       cancelAnimationFrame(touchFrame);
+      if (touchResizeObserver) {
+        touchResizeObserver.disconnect();
+        touchResizeObserver = null;
+      }
       if (touchObserver) {
         touchObserver.disconnect();
         touchObserver = null;

@@ -16,6 +16,8 @@
       searching: false,
       lastSearchAt: 0,
       navigating: false,
+      panelCollapsed: false,
+      crewPanelExpanded: false,
       voiceEnabled: true,
       following: true,
       lastInstruction: -1,
@@ -598,6 +600,9 @@
       state.navigating = true;
       renderDestinationList();
       document.body.classList.add("navigation-guidance-active");
+      setNavigationPanelCollapsed(true);
+      setNavigationCrewExpanded(false);
+      closeCrewRiderDetails();
       state.lastInstruction = -1;
       $("navigationStartButton").classList.add("hidden");
       $("navigationStopButton").classList.remove("hidden");
@@ -620,6 +625,7 @@
       );
       $("navigationStartButton").classList.remove("hidden");
       $("navigationStopButton").classList.add("hidden");
+      setNavigationPanelCollapsed(false);
       renderDestinationList();
       setStatus("Navigation stopped.");
       return true;
@@ -662,7 +668,14 @@
         if (typeof native.voiceEnabled === "boolean") {
           state.voiceEnabled = native.voiceEnabled;
         }
+        const wasNavigating = state.navigating;
         state.navigating = native.guidanceActive === true;
+        if (state.navigating && !wasNavigating) {
+          state.panelCollapsed = true;
+        }
+        if (!state.navigating) {
+          state.panelCollapsed = false;
+        }
         if (native.routeReady || state.navigating || native.completedStopCount > 0) {
           applyNativeStopState(native);
         } else {
@@ -717,6 +730,7 @@
         "hidden",
         !state.navigating
       );
+      setNavigationPanelCollapsed(state.panelCollapsed);
       renderVoiceState();
       renderDestinationList();
       if (state.navigating) {
@@ -728,6 +742,93 @@
       } else {
         setStatus("Search for a destination to calculate a motorcycle route.");
       }
+    }
+    function updateFloatingNavigationPosition() {
+      const screen = $("motorcycleNavigationScreen");
+      const controls = $("motorcycleNavigationControls");
+      const crewPanel = $("navigationCrewPanel");
+      const crewToggle = $("navigationCrewToggle");
+      const crewExpanded = $("navigationCrewExpanded");
+      const details = $("navigationCrewRiderDetails");
+      if (!screen || !controls || !crewPanel || !crewToggle || !crewExpanded || !details || screen.classList.contains("hidden")) return;
+      const screenRect = screen.getBoundingClientRect();
+      const controlsRect = controls.getBoundingClientRect();
+      function setLayoutValue(name, value) {
+        const next = `${Math.round(value)}px`;
+        if (screen.style.getPropertyValue(name) !== next) {
+          screen.style.setProperty(name, next);
+        }
+      }
+      const floatingBottom = Math.max(
+        20,
+        screenRect.bottom - controlsRect.top + 12
+      );
+      setLayoutValue(
+        "--navigation-floating-bottom",
+        floatingBottom
+      );
+      const floatingReserve = state.navigating ? 76 : 12;
+      const availableBottom = controlsRect.top - floatingReserve;
+      const toggleRect = crewToggle.getBoundingClientRect();
+      const crewAvailableHeight = Math.max(
+        0,
+        availableBottom - toggleRect.bottom - 16
+      );
+      if (state.crewPanelExpanded && crewAvailableHeight < 70) {
+        setNavigationCrewExpanded(false);
+      }
+      setLayoutValue(
+        "--navigation-crew-height",
+        Math.max(0, Math.min(220, crewAvailableHeight))
+      );
+      const crewRect = crewPanel.getBoundingClientRect();
+      const detailsTop = crewRect.bottom + 10;
+      const detailsAvailableHeight = Math.max(
+        0,
+        availableBottom - detailsTop
+      );
+      setLayoutValue(
+        "--navigation-details-top",
+        detailsTop
+      );
+      setLayoutValue(
+        "--navigation-details-height",
+        detailsAvailableHeight
+      );
+      if (!details.classList.contains("hidden") && detailsAvailableHeight < 80) {
+        closeCrewRiderDetails();
+      }
+    }
+    function setNavigationCrewExpanded(expanded) {
+      state.crewPanelExpanded = Boolean(expanded);
+      $("navigationCrewExpanded").classList.toggle(
+        "hidden",
+        !state.crewPanelExpanded
+      );
+      $("navigationCrewToggle").setAttribute(
+        "aria-expanded",
+        String(state.crewPanelExpanded)
+      );
+      $("navigationCrewToggle").setAttribute(
+        "aria-label",
+        state.crewPanelExpanded ? "Hide live crew tracking" : "Show live crew tracking"
+      );
+      $("navigationCrewChevron").textContent = state.crewPanelExpanded ? "CLOSE" : "LIVE";
+      requestAnimationFrame(updateFloatingNavigationPosition);
+    }
+    function setNavigationPanelCollapsed(collapsed) {
+      state.panelCollapsed = Boolean(collapsed);
+      document.body.classList.toggle(
+        "navigation-panel-collapsed",
+        state.panelCollapsed
+      );
+      $("navigationPanelToggle").setAttribute(
+        "aria-expanded",
+        String(!state.panelCollapsed)
+      );
+      $("navigationPanelChevron").textContent = state.panelCollapsed ? "\u25B2" : "\u25BC";
+      $("navigationPanelToggleLabel").textContent = state.panelCollapsed ? "Expand route details" : "Minimize route details";
+      requestAnimationFrame(updateFloatingNavigationPosition);
     }
     function renderVoiceState() {
       const button = $("navigationVoiceButton");
@@ -796,6 +897,7 @@
         $("navigationStartButton").disabled = true;
         $("navigationStopButton").classList.add("hidden");
         $("navigationRoutePanel").classList.add("hidden");
+        setNavigationPanelCollapsed(false);
         setStatus("Route cleared. Search for a new destination.");
       } catch (error) {
         console.error("[Navigation] Clear route:", error);
@@ -904,6 +1006,7 @@
       $("navigationRiderLastSeen").textContent = lastSeen;
       $("navigationRiderPlace").textContent = rider.place || "Location unavailable";
       panel.classList.remove("hidden");
+      requestAnimationFrame(updateFloatingNavigationPosition);
     }
     function closeCrewRiderDetails() {
       state.selectedCrewUid = null;
@@ -918,13 +1021,20 @@
       const ownPositionValid = Number.isFinite(context.latitude) && Number.isFinite(context.longitude);
       const visible = /* @__PURE__ */ new Set();
       let visibleCount = 0;
+      let liveBikeCount = 0;
       Object.entries(state.crewRiders || {}).forEach(([uid, rider]) => {
         if (!rider || uid === context.uid) return;
         if (rider.lat == null || rider.lon == null || rider.lat === "" || rider.lon === "") return;
         const lat = Number(rider.lat);
         const lon = Number(rider.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
-        const isLeader = String(rider.role || "").toLowerCase() === "leader";
+        const role = String(rider.role || "").toLowerCase();
+        if (role === "pillion" || role === "follower") return;
+        const isLeader = role === "leader";
+        const updatedAt = Number(rider.updatedAt);
+        const age = Date.now() - updatedAt;
+        const stale = String(rider.status || "").toLowerCase() === "offline" || !Number.isFinite(updatedAt) || updatedAt <= 0 || age > 6e4 || age < -1e4;
+        if (!stale) liveBikeCount++;
         if (state.crewFilter === "leader" && !isLeader) return;
         let distance = null;
         if (ownPositionValid) {
@@ -953,7 +1063,6 @@
         if (state.selectedCrewUid === uid) {
           showCrewRiderDetails(uid, rider, distance);
         }
-        const stale = rider.status === "offline" || rider.updatedAt && Date.now() - Number(rider.updatedAt) > 6e4;
         if (nativeMap) {
           nativeMarkers.push({
             uid,
@@ -1021,7 +1130,11 @@
         });
       }
       if ($("navigationCrewCount")) {
-        $("navigationCrewCount").textContent = `${visibleCount} RIDERS`;
+        const count = String(liveBikeCount);
+        if ($("navigationCrewCount").textContent !== count) {
+          $("navigationCrewCount").textContent = count;
+        }
+        $("navigationCrewToggle").title = `${liveBikeCount} live motorcycles, ${visibleCount} visible`;
       }
       if ($("navigationCrewStatus")) {
         $("navigationCrewStatus").textContent = state.crewFilter === "ahead" || state.crewFilter === "behind" ? Number.isFinite(context.heading) ? "Direction based on your GPS heading" : "Heading unavailable \u2014 move to get GPS direction" : "Leader highlighted \xB7 Tap a rider for details";
@@ -1080,6 +1193,7 @@
             $("navigationStartButton").classList.remove("hidden");
             $("navigationStartButton").disabled = true;
             $("navigationStopButton").classList.add("hidden");
+            setNavigationPanelCollapsed(false);
             setStatus("Destination reached. Ride completed!");
           } else {
             setStatus(
@@ -1114,6 +1228,39 @@
       $("navigationStopButton").addEventListener("click", stopNavigation);
       $("navigationVoiceButton").addEventListener("click", toggleVoice);
       $("navigationRecenterButton").addEventListener("click", recenter);
+      $("navigationFloatingRecenter").addEventListener(
+        "click",
+        recenter
+      );
+      $("navigationCrewToggle").addEventListener("click", () => {
+        setNavigationCrewExpanded(!state.crewPanelExpanded);
+        if (!state.crewPanelExpanded) {
+          closeCrewRiderDetails();
+        }
+      });
+      $("navigationPanelToggle").addEventListener("click", () => {
+        if (!state.navigating) return;
+        setNavigationPanelCollapsed(!state.panelCollapsed);
+      });
+      if (typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver(
+          updateFloatingNavigationPosition
+        );
+        [
+          "motorcycleNavigationScreen",
+          "motorcycleNavigationControls",
+          "navigationCrewPanel",
+          "navigationCrewExpanded",
+          "navigationCrewRiderDetails"
+        ].forEach((id) => {
+          const element = $(id);
+          if (element) observer.observe(element);
+        });
+      }
+      window.addEventListener(
+        "resize",
+        updateFloatingNavigationPosition
+      );
       $("navigationRiderClose").addEventListener(
         "click",
         closeCrewRiderDetails
@@ -1135,6 +1282,7 @@
     window.rideNavigation = {
       initialize,
       restoreNavigationState,
+      refreshLayout: updateFloatingNavigationPosition,
       cancelSearchSession,
       onPositionUpdate,
       calculateRoute,
