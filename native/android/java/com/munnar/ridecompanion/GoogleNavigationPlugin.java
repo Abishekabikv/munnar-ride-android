@@ -327,6 +327,74 @@ public class GoogleNavigationPlugin extends Plugin {
 
     private void initializeNavigation() {
         getActivity().runOnUiThread(() -> {
+            if (pendingShowCall == null) return;
+
+            try {
+                recordNavigationStage("Checking Google terms");
+
+                if (navigator != null ||
+                    NavigationApi.areTermsAccepted(
+                        getActivity().getApplication())) {
+
+                    initializeNavigationAfterTerms();
+                    return;
+                }
+
+                recordNavigationStage("Waiting for Google terms acceptance");
+
+                NavigationApi.showTermsAndConditionsDialog(
+                    getActivity(),
+                    "Munnar Ride Companion",
+                    accepted -> {
+                        if (pendingShowCall == null) return;
+
+                        if (!accepted) {
+                            navigationDiagnostics().edit()
+                                .putInt("lastSdkError",
+                                    NavigationApi.ErrorCode.TERMS_NOT_ACCEPTED)
+                                .commit();
+
+                            rejectPending(
+                                "Accept Google Navigation terms to continue."
+                            );
+                            return;
+                        }
+
+                        try {
+                            recordNavigationStage("Google terms accepted");
+                            initializeNavigationAfterTerms();
+                        } catch (Exception error) {
+                            android.util.Log.e(
+                                "GoogleNavigation",
+                                "Initialization after terms failed",
+                                error
+                            );
+
+                            rejectPending(
+                                "Navigation initialization failed. Please retry."
+                            );
+                        }
+                    }
+                );
+
+            } catch (Exception error) {
+                android.util.Log.e(
+                    "GoogleNavigation",
+                    "Google terms verification failed",
+                    error
+                );
+
+                rejectPending(
+                    "Unable to initialize Google Navigation. Please retry."
+                );
+            }
+        });
+    }
+
+    private void initializeNavigationAfterTerms() {
+        getActivity().runOnUiThread(() -> {
+            if (pendingShowCall == null) return;
+
             View container = getActivity().findViewById(
                 R.id.native_navigation_container
             );
@@ -361,15 +429,18 @@ public class GoogleNavigationPlugin extends Plugin {
                     navigationFragment =
                         (NavigationFragment) existingFragment;
                 } else {
-                    navigationFragment = NavigationFragment.newInstance();
+                    NavigationFragment newFragment =
+                        NavigationFragment.newInstance();
 
                     fragmentManager.beginTransaction()
                         .replace(
                             R.id.native_navigation_container,
-                            navigationFragment,
+                            newFragment,
                             "google_navigation"
                         )
                         .commitNow();
+
+                    navigationFragment = newFragment;
                 }
 
                 mapReady = false;
